@@ -1,6 +1,7 @@
 # app
 
-The Android app (Kotlin, Compose, minSdk 28). It uses `bc-client` for all camera traffic and has no other network code.
+The Android app (Kotlin, Compose, Android 16 or later). It uses `bc-client` for all camera traffic and has no other
+network code. It connects only to the camera addresses that the user enters, and it works without internet access.
 
 ## What works
 
@@ -10,8 +11,8 @@ The Android app (Kotlin, Compose, minSdk 28). It uses `bc-client` for all camera
 - Single view with the qualities Clear, Balanced and Fluent.
 - Playback of the SD card: calendar of the days with recordings, list of the day, timeline, seek, pause, jumps of 10 s,
   in Clear and Fluent. The player continues with the next recording until the end of the day.
-- Download of a recording or a time range as MP4 to `Movies/Local Cameras`, in Clear and Fluent. It continues in the
-  background and with the screen off. The notification shows the progress and has a cancel button.
+- Download of a recording or a time range as MP4 to `Movies/Local Cameras`, in Clear and Fluent. The screen stays
+  on during a download. The download also continues in the background. The notification shows the progress and has a cancel button.
 - After a network error, the app connects again. After a refused password it waits for the user, because the camera
   counts failed logins.
 - In the background, the app closes its sessions after 5 seconds.

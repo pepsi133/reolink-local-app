@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -36,13 +35,6 @@ val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
 /** The MP4 writer of Android uses 32-bit positions in the file. Keep some distance to that limit. */
 private const val MAX_BYTES = 3_500_000_000L
 
-/** Android 13 asks before it shows a notification, and Android 9 asks before it saves a file. */
-private val PERMISSION = when {
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> Manifest.permission.POST_NOTIFICATIONS
-    Build.VERSION.SDK_INT < Build.VERSION_CODES.Q -> Manifest.permission.WRITE_EXTERNAL_STORAGE
-    else -> null
-}
-
 /** Selects the time range of a download. The user moves the playback, and then takes over its time. */
 @Composable
 fun DownloadPanel(
@@ -61,9 +53,9 @@ fun DownloadPanel(
         content.span?.let { downloads.start(camera, range, it, playback.quality) }
         onClose()
     }
-    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         // Without the notification, the download works too.
-        if (granted || Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) start()
+        start()
     }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
         Bound(R.string.selection_from, range.start, R.string.start_here, playback.position) {
@@ -85,9 +77,9 @@ fun DownloadPanel(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = {
-                    val isMissing = PERMISSION != null &&
-                        context.checkSelfPermission(PERMISSION) != PackageManager.PERMISSION_GRANTED
-                    if (isMissing) request.launch(checkNotNull(PERMISSION)) else start()
+                    val permission = Manifest.permission.POST_NOTIFICATIONS
+                    val isMissing = context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED
+                    if (isMissing) request.launch(permission) else start()
                 },
                 enabled = content.span != null && content.estimatedBytes <= MAX_BYTES && state !is DownloadState.Running,
             ) { Text(stringResource(R.string.download)) }

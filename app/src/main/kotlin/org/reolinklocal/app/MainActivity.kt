@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,10 +22,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val bars = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
-        val store = (application as LocalApp).store
+        val app = application as LocalApp
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                Surface { App(store) }
+                Surface {
+                    KeepScreenOn(app.downloads.state.collectAsState().value is DownloadState.Running)
+                    App(app.store)
+                }
             }
         }
     }

@@ -5,7 +5,7 @@ plugins {
 }
 
 // Plain JVM module, so that the protocol tests run without an Android SDK.
-// Use only APIs that also exist on Android 9 (minSdk 28).
+// Use only APIs that also exist on Android 16 (minSdk 36).
 kotlin {
     explicitApi()
     compilerOptions {

@@ -77,6 +77,5 @@ Status on 2026-12-23. Read this file first in a new session, then `docs/requirem
    they and the app try to reach. Give the cameras a local NTP server first, because recordings and
    the timeline depend on the camera clock. One camera in the screen recording showed a
    clock that did not match the others. Then check that local login on TCP 9000 still works.
-3. **App**: the next parts are audio, then zoom and focus. Test the download on Android 9, because this
-   version asks for the storage permission first.
+3. **App**: the next parts are audio, then zoom and focus.
 4. **More models**: run `LiveCameraTest` against the other cameras of the owner.

@@ -11,7 +11,7 @@ android {
 
     defaultConfig {
         applicationId = "org.reolinklocal.app"
-        minSdk = 28
+        minSdk = 36
         // Target 37 needs a new runtime permission for access to the local network.
         targetSdk = 36
         versionCode = 1

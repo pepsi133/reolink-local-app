@@ -27,6 +27,9 @@ The app uses no Reolink cloud and no server. The cameras will be blocked from th
 
 ## Constraints
 
+- The app connects only to the camera addresses (IP or host name) that the user enters. It calls no other service, and it
+  must work when the phone and the cameras have no internet access. The routing is the task of the phone and its VPN.
+- The oldest supported version is Android 16. Compatibility with older versions is not needed.
 - No server. A server on the LAN is acceptable only if a feature cannot work without it.
 - Device addresses, UIDs, serials and credentials are user data. They never appear in the source code,
   the documentation or the tests. Use RFC 5737 addresses (for example `192.0.2.10`) as placeholders.
