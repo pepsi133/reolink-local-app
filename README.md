@@ -3,6 +3,14 @@
 Public project for local access to Reolink cameras: an Android app that connects directly to the
 cameras over the LAN or a VPN, with no cloud and no server. See `VISIBILITY.md`.
 
+## Screenshots
+
+The camera pictures are blanked. The camera names and the addresses are examples.
+
+| Camera grid | Live view | Playback | Add several cameras |
+|---|---|---|---|
+| ![Camera grid](docs/screenshots/grid.png) | ![Live view with sound, light, talk, zoom and focus](docs/screenshots/live.png) | ![Playback with timeline, filter and recordings](docs/screenshots/playback.png) | ![Form to add several cameras](docs/screenshots/bulk.png) |
+
 Start with `docs/HANDOVER.md`. It holds the current status, the document map and the next steps.
 
 | File | Content |
