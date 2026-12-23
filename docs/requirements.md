@@ -1,0 +1,35 @@
+# Requirements
+
+Decided with the owner on 2026-12-21.
+
+## Goal
+
+An Android app that connects directly to the owner's Reolink cameras over the local network or a VPN.
+The app uses no Reolink cloud and no server. The cameras will be blocked from the internet.
+
+## Priority 1: build first
+
+1. Live view of all added cameras: a grid of all cameras and a single-camera view.
+   Three stream qualities: main (Clear), extern/third (Balanced), sub (Fluent).
+2. Playback of recordings on the camera SD card: days that have recordings, the file list of a day,
+   a 24-hour timeline, play and seek.
+3. Download of a recording, or of a time range, to the phone as an MP4 file.
+
+## Priority 2
+
+4. Zoom and focus control on the cameras that support it.
+
+## Deferred
+
+- Two-way audio with the doorbell. The owner can add it later.
+- Notifications. These will come later from the owner's own automations, not from this app.
+- Battery-powered cameras. Not supported, and not planned.
+
+## Constraints
+
+- No server. A server on the LAN is acceptable only if a feature cannot work without it.
+- Device addresses, UIDs, serials and credentials are user data. They never appear in the source code,
+  the documentation or the tests. Use RFC 5737 addresses (for example `192.0.2.10`) as placeholders.
+- Do not trigger sound on any camera during development: no talk, no quick reply, no siren.
+- Write the new app clean-room. Use the documents in `docs/` as the specification. Do not copy code
+  from the official app, from neolink (AGPL) or from reolinkapipy (GPL).
