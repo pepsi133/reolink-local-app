@@ -206,6 +206,41 @@ public class BcClient private constructor(
         }
     }
 
+    /**
+     * The zoom and focus positions of a camera with a motorized lens. This only reads.
+     *
+     * @throws BcStatusException if the camera has no such lens
+     */
+    public suspend fun lens(channel: Int = 0): LensState {
+        // This request has no body. The channel is in the extension.
+        val extension = XmlWriter.document { node("Extension", "1.1") { leaf("channelId", channel) } }
+        val reply = connection.request(Command.LENS_STATE, extension = extension).requireOk()
+        if (reply.payload.isEmpty()) return LensState(null, null)
+        val xml = reply.xml()
+        fun range(name: String): LensRange? {
+            val node = xml.find(name) ?: return null
+            val min = node.int("minPos") ?: return null
+            val max = node.int("maxPos") ?: return null
+            return if (max > min) LensRange(min, max, (node.int("curPos") ?: min).coerceIn(min, max)) else null
+        }
+        return LensState(range("zoom"), range("focus"))
+    }
+
+    /** Moves the zoom motor to [position], a value in [LensState.zoom]. The camera then focuses by itself. */
+    public suspend fun moveZoom(position: Int, channel: Int = 0): Unit = moveLens("zoomPos", position, channel)
+
+    /** Moves the focus motor to [position], a value in [LensState.focus]. */
+    public suspend fun moveFocus(position: Int, channel: Int = 0): Unit = moveLens("focusPos", position, channel)
+
+    private suspend fun moveLens(command: String, position: Int, channel: Int) {
+        val body = XmlWriter.body("StartZoomFocus") {
+            leaf("channelId", channel)
+            leaf("command", command)
+            leaf("movePos", position)
+        }
+        connection.request(Command.LENS_MOVE, body).requireOk()
+    }
+
     /** Logs out and closes the connection. Running flows fail with [BcDisconnectedException]. */
     public suspend fun close() {
         withContext(NonCancellable) {

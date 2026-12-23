@@ -21,6 +21,8 @@ internal object Command {
     const val RECORDING_DAYS = 142
     const val DOWNLOAD_START = 143
     const val DOWNLOAD_STOP = 144
+    const val LENS_STATE = 294
+    const val LENS_MOVE = 295
 }
 
 internal const val STATUS_OK = 200

@@ -5,7 +5,8 @@ tests run on a PC. The Android app will use it as a library.
 
 It is written from the documents in `docs/`, and from captures of cameras that the owner operates. It contains no
 code from the official app, neolink or reolinkapipy. One protocol fact (`supportSub` is 0 for the main stream) was
-looked up in reolink_aio (MIT).
+looked up in reolink_aio (MIT). So was a second one: the request for the lens positions has no body, and its channel
+is in the extension.
 
 ## What it does
 
@@ -17,6 +18,7 @@ looked up in reolink_aio (MIT).
 | `recordingDays`, `recordings` | Days with recordings, and the recordings of one day |
 | `play` | Playback from any time in a recording |
 | `download` | All recorded video in a time range |
+| `lens`, `moveZoom`, `moveFocus` | Reads the zoom and focus positions of a motorized lens, and moves it to a position |
 | `toMp4Samples` | Turns a stream into samples for an MP4 writer: codec data, times that start at 0, raw AAC, gaps cut out |
 
 The streams are cold flows of `MediaRecord`: Annex B video frames with timestamps, and AAC or ADPCM audio. This
@@ -35,11 +37,14 @@ Two more tests run only if you set these environment variables:
 |---|---|
 | `CaptureReplayTest` | `BC_CAPTURE_DIR` (directory with `*.cam.bin` streams), `BC_CAPTURE_PASS` |
 | `LiveCameraTest` | `BC_LIVE_HOST`, `BC_LIVE_USER`, `BC_LIVE_PASS`, `BC_LIVE_SHARED=1` for the account of a share link, optional `BC_LIVE_OUT` for the raw streams |
+| `LensCameraTest` | The variables of `LiveCameraTest`, and `BC_LIVE_LENS=1` |
 
 `LiveCameraTest` only reads. It changes no settings, does not move the lens and makes no sound.
+`LensCameraTest` moves the zoom by one step, and then puts zoom and focus back. The picture changes for about 30 seconds.
 
 ## Known limits
 
 - Tested with four models: RLC-822A, RLC-811A, Duo 3 PoE and Video Doorbell PoE.
-- No zoom and focus control, no camera search on the LAN, and no playback by time (V2).
+- Zoom and focus are tested with one model (RLC-811A). After a zoom move, the camera focuses by itself for about 8 s.
+- No camera search on the LAN (the app has one), and no playback by time (V2).
 - One playback and one download at a time in each session.

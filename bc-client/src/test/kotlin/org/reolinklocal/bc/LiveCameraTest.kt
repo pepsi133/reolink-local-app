@@ -132,6 +132,13 @@ class LiveCameraTest {
             val client = BcClient.connect(host, BcCredentials(user, password, isShared = System.getenv("BC_LIVE_SHARED") == "1"))
             try {
                 println("login: type ${client.deviceInfo.type}, storage ${client.deviceInfo.hasStorage}")
+                val lens = try {
+                    client.lens().run { listOfNotNull(zoom?.let { "zoom" to it }, focus?.let { "focus" to it }) }
+                        .joinToString { (name, range) -> "$name ${range.position} in ${range.min}..${range.max}" }
+                } catch (e: BcStatusException) {
+                    "status ${e.status}"
+                }
+                println("lens (ptzMode ${client.deviceInfo.ptzMode}): $lens")
                 for (quality in StreamQuality.entries) watch("live-$quality", 5, client.live(quality))
 
                 val days = client.recordingDays(YearMonth.now())

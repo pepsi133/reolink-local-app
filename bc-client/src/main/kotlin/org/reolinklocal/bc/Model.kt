@@ -53,6 +53,12 @@ public class DeviceInfo(
     public val ptzMode: String?,
 )
 
+/** The range and the position of a zoom or focus motor, in steps of the camera. */
+public class LensRange(public val min: Int, public val max: Int, public val position: Int)
+
+/** A part is null if the camera does not report it. */
+public class LensState(public val zoom: LensRange?, public val focus: LensRange?)
+
 /** One recording on the SD card. The times are camera local time. */
 public class Recording(
     public val channel: Int,

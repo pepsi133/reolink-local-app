@@ -216,6 +216,38 @@ class BcClientTest {
     }
 
     @Test
+    fun readsTheLensAndMovesItToAPosition() {
+        camera.on(Command.LENS_STATE) {
+            xml("StartZoomFocus") {
+                node("zoom") { leaf("maxPos", 28); leaf("minPos", 0); leaf("curPos", 7) }
+                node("focus") { leaf("maxPos", 223); leaf("minPos", 0); leaf("curPos", 300) }
+            }
+        }
+        camera.on(Command.LENS_MOVE) { status(200) }
+        session { client ->
+            val lens = client.lens()
+            assertEquals(listOf(0, 28, 7), lens.zoom!!.run { listOf(min, max, position) })
+            assertEquals(223, lens.focus!!.position)
+            client.moveZoom(12)
+            client.moveFocus(100)
+        }
+        val moves = camera.requests.filter { it.command == Command.LENS_MOVE }.map { it.xml!!.find("StartZoomFocus")!! }
+        assertEquals(listOf("zoomPos" to 12, "focusPos" to 100), moves.map { it.string("command") to it.int("movePos") })
+    }
+
+    @Test
+    fun aCameraWithoutAMotorizedLensRefusesTheLensRequest() {
+        camera.on(Command.LENS_STATE) { status(400) }
+        session { client -> assertEquals(400, assertFailsWith<BcStatusException> { client.lens() }.status) }
+    }
+
+    @Test
+    fun aLensWithoutARangeIsNoLens() {
+        camera.on(Command.LENS_STATE) { xml("StartZoomFocus") { node("zoom") { leaf("maxPos", 0); leaf("minPos", 0) } } }
+        session { client -> assertEquals(null, client.lens().zoom) }
+    }
+
+    @Test
     fun playSeeksFirstAndAcceptsTheSequenceNumberInTheHeader() {
         var sequence = 0
         camera.on(Command.PLAY_SEEK) { request ->
