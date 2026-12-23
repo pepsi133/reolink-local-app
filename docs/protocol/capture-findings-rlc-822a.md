@@ -118,6 +118,7 @@ list, playback, seek and download.
 - The number of recordings of one day can differ by one between the two qualities (RLC-811A). Pair them by their start time.
 - A range of one hour with 9 minutes of recordings (407 MB) came in about 60 s from the Duo 3.
 - A phone with a Snapdragon 845 has no hardware decoder for 7680 pixels. Its software decoder is slower than the camera.
+  A Snapdragon 888 decodes this size in hardware, and its live view stays less than 1 s behind the camera.
 
 ## Network behavior
 
