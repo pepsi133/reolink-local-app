@@ -50,9 +50,9 @@ Two more tests run only if you set these environment variables:
 
 - Tested with four models: RLC-822A, RLC-811A, Duo 3 PoE and Video Doorbell PoE.
 - Zoom and focus are tested with one model (RLC-811A). After a zoom move, the camera focuses by itself for about 8 s.
-- The white light is tested with one model (RLC-811A). The client cannot read if the light is on, because the camera
+- The white light is tested with two models (RLC-811A, Duo 3 PoE). The client cannot read if the light is on, because the camera
   reports that only in an event, and the client listens only to the detection events.
-- Talk is tested with one model (RLC-811A), and nobody listened at the camera. A camera that wants encrypted talk
+- Talk is tested with two models (RLC-811A, Duo 3 PoE). The owner heard test beeps from the Duo 3 PoE. A camera that wants encrypted talk
   sound is not supported. The talk sound of the client is not encrypted, as in the capture that the format comes from.
 - A recording has its reasons for the whole file. The client does not read the time of an event inside a file.
 - No camera search on the LAN (the app has one), and no playback by time (V2).
