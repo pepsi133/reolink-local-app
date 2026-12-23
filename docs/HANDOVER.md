@@ -56,6 +56,13 @@ Status on 2026-12-23. Read this file first in a new session, then `docs/requirem
    needs the channel in the extension (status 400 without it). The camera ignores `duration` in that request and
    switches the light off after the `duration` of command 289 (180 s). A camera without a white light also answers
    289 and accepts 288. Only `ledCtrl` in command 199 tells the difference (38 with a light, 64 without).
+   Two-way audio, measured on the same camera with silence only (2026-12-23): command 10 offers one format (ADPCM,
+   16000 Hz, 16 bit, 1024 samples per record, mono, `FDX`). Command 201 (`TalkConfig` with that format, channel in
+   the extension) opens the talk with status 200. Command 202 with message number 0, an extension with
+   `binaryData` 1 and the channel, and a plain 528-byte `01wb` record carries the sound. The camera answered each of
+   16 silent records with status 200. Command 11 closes the talk. A camera without a speaker gave the same answer
+   to command 10, so that answer does not tell if a camera can speak. `audioVersion` in command 199 was 31 on the
+   camera with a speaker and 0 on the other one. The app has no talk function.
 7. The research report on BC encryption and login is confirmed by the binary.
 
 ## Recommended technical direction
