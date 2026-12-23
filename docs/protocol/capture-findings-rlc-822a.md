@@ -1,0 +1,107 @@
+# Capture findings: official app and an RLC-822A
+
+Capture of 2026-12-22. The official Android app (4.65.4.20261130) talked to one RLC-822A (firmware
+v3.1.0.989_22081907) on the LAN over TCP 9000. The capture was decrypted with the camera password.
+All 14,120 messages were parsed with no gap. Raw packets stay outside the repository.
+
+The items under "Findings from our own client" come from tests of `bc-client` against the same camera on 2026-12-23.
+
+Everything here is **measured on this one model and firmware**. Other models can differ.
+
+## Session
+
+| Step | Message | Result |
+|---|---|---|
+| 1 | `1`, class `0x6514`, status `0xdc12`, empty body | Reply class `0x6614`, status `0xdd12`, body `Encryption` with `type` = `md5` and `nonce` (XOR encoded) |
+| 2 | `1`, class `0x6414`, `LoginUser` (`userName`, `password`, `userVer` = 1) and `LoginNet` (`type` = `LAN`, `udpPort` = 0) | Status 200 with `DeviceInfo`, or 401 with `LoginErrInfo/remainTimes` |
+
+- AES key: the first 16 characters of the uppercase hex MD5 of `<nonce>-<password>`.
+  Mode: AES-128-CFB (128-bit segments), IV `0123456789abcdef`. The IV restarts for each message part.
+- Header bytes 12 to 15 hold a request number. It normally grows by one per request, and the reply repeats it.
+- When you add a camera by IP, the app first tries a login before it shows the password form. On this camera that
+  try got 401 and `remainTimes` = 10. The new app must not send such a blind login, because of the lockout counter.
+- Keepalive: message `93`, about every 6 s when nothing else is sent.
+
+## Live view
+
+| Quality | `streamType` | `handle` | Rate shown by the app |
+|---|---|---|---|
+| Clear | `mainStream` | 0 | about 8.3 Mbps |
+| Balanced | `externStream` | 1024 | about 0.8 Mbps |
+| Fluent | `subStream` | 256 | about 0.3 Mbps |
+
+- Start: message `3`, `Preview` with `channelId`, `handle`, `streamType`, `policy` = `newestIFrame`.
+- Stop: message `4`, `Preview` with `channelId` and `handle`.
+- On a quality change, the app starts the new stream first and then stops the old one.
+
+## Media encryption is partial
+
+- Each media message has an `Extension` with `binaryData` = 1. `encryptLen` (`EncryptLen` in message 298) gives
+  the number of payload bytes that are AES encrypted. The rest is plain.
+- No `encryptLen` means that the payload is plain. The first message of a stream, the BcMedia info header
+  (`1002`), is plain.
+- The value depends on the frame type, and it is the same in live view, playback and download:
+  I-frame (`00dc`) 1024 bytes, P-frame (`01dc`) 32 bytes, audio (`05wb`) mostly 528 bytes.
+- A large frame continues in more messages. These have **no extension at all** and are plain. Nothing in them says
+  that they are media, so the client must remember that the stream already started.
+- Read `encryptLen` from each message. Do not hard-code a value. Compare the element name without case.
+
+## Recordings
+
+1. **Calendar**: message `142`, `DayRecords` for a whole month. The reply lists only the days with recordings.
+   `index` 0 is the first day of the range.
+2. **File list**: `14` opens a search and returns `handle`. `15` returns a page (here at most 40 files).
+   `16` closes the search. Each file has `Id` (full path on the SD card), `name`, `recordType`, size, start and end.
+3. **Thumbnails**: message `298`, `CoverPreview` with a time range and `frameList`. The reply is the info header and
+   the requested I-frames (about three per request here). Status 300 ends it.
+4. **Playback by file**: message `5` with `Id`, `supportSub`, `playSpeed`, `streamType`. Stop with `7` and `name`.
+   This model uses the by-file variant (V1).
+5. **Seek**: message `123`, `ReplaySeek` with `seq` and `seekTime`. The app sends the seek **before** message `5`.
+   It then stops the running playback (`7`) and opens it again (`5`).
+   Media replies carry `seq` in header bytes 16 to 19, in place of status and class.
+   Use this value to drop old frames after a seek. A parser that reads status and class there gets nonsense.
+
+## Download of a time range
+
+- Message `143`, `FileInfoList` with `channelId`, `supportSub`, `streamType`, `startTime`, `endTime`.
+- Reply 1: status 200, `sizeL`, `sizeH`, `FileCount`. Then binary BcMedia messages. Status 300 marks the end.
+- The app then sends `144` with an empty body.
+- 120 s of the sub stream (3.26 MB) arrived in 1.6 s, much faster than real time.
+- The MP4 that the app wrote: 120.99 s, H.264 High 640x360 at 15 fps, AAC-LC 16 kHz mono.
+
+## Findings from our own client
+
+- **`supportSub` selects the file.** It must be 0 for `mainStream`. With 1, the camera sends the 640x360 sub stream
+  and reports no error, both in playback and in download.
+- **The codec label is wrong in recordings.** Recorded main stream frames have the label `H264` but contain H.265.
+  Live frames have the correct label. Read the codec from the first NAL unit of a key frame.
+- **Playback has no end mark.** After the last frame, the camera sends nothing. The official app sends `7` by itself.
+  The client must compare the received video with the length of the recording.
+- **A seek works inside a running playback.** After `123`, the running stream continues with the new `seq`.
+- **Playback is not paced.** The camera sent 4.5 s of sub stream video in about 0.8 s.
+- The main and the sub recording of one event start up to 3 s apart.
+- A download range that covers two recordings and a 34 s gap works. The timestamps contain the gap, so an MP4 writer
+  must decide what to do with it.
+- A sub stream download announced more bytes than the video and audio data that arrived. Do not expect an exact match
+  for the progress display.
+- **The speed of main stream downloads is not known yet.** Three ranges of 31 s (32.9 MB each) took 24 s each, but
+  there was maintenance work on the test network at that time, and about 19% of the TCP segments arrived out of order.
+  Do not use these numbers as a limit of the camera. The client was not the slow part: its receive queue was empty in
+  360 of 369 samples.
+- **The MP4 samples of `bc-client` match the MP4 of the official app** for the captured download: the same 1817 video
+  and 1892 audio frames, and identical audio times. The video times differ by 0 to 55 ms.
+
+## Network behavior
+
+- After an add by IP, all video used TCP 9000 directly to the camera.
+- Local discovery: the app sends a UDP broadcast to `255.255.255.255:2000`. The cameras on the LAN answered to
+  the phone's UDP port 3000. The new app can use this to find cameras without typed IP addresses. The payload is not
+  decoded yet.
+
+## Still open
+
+- Ranges much longer than two minutes.
+- The speed of main stream downloads. Measure it again on a stable network.
+- Zoom and focus. Not tested, because it moves the lens of a camera in use.
+- Cameras that use playback by time (V2), and the doorbell.
+- Behavior with the internet blocked.

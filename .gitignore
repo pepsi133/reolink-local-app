@@ -3,3 +3,7 @@
 *.key
 *.pem
 .ai_local/
+.gradle/
+.kotlin/
+build/
+local.properties

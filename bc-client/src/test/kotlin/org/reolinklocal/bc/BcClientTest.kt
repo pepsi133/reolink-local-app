@@ -1,0 +1,370 @@
+package org.reolinklocal.bc
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.YearMonth
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+class BcClientTest {
+    private val credentials = BcCredentials("viewer", "Zażółć-test_1!")
+    private var camera = FakeCamera()
+
+    @AfterTest
+    fun closeCamera() = camera.close()
+
+    private fun session(timeouts: BcTimeouts = BcTimeouts(reply = 2_000), block: suspend (BcClient) -> Unit) = runBlocking {
+        camera.start()
+        withTimeout(20_000) {
+            val client = BcClient.connect("127.0.0.1", credentials, camera.port, timeouts)
+            try {
+                block(client)
+            } finally {
+                client.close()
+            }
+        }
+    }
+
+    // Login
+
+    @Test
+    fun logsInWithEveryEncryptionMode() {
+        for (mode in listOf(0x01, 0x02, 0x03, 0x12)) {
+            camera.close()
+            camera = FakeCamera(mode = mode)
+            camera.on(Command.RECORDING_DAYS) { xml("DayRecords") { } }
+            session { client ->
+                assertEquals("ipc", client.deviceInfo.type)
+                assertEquals("af", client.deviceInfo.ptzMode)
+                assertTrue(client.deviceInfo.hasStorage)
+                assertEquals(emptySet(), client.recordingDays(YearMonth.of(2026, 12)))
+            }
+            assertEquals(listOf(Command.LOGIN, Command.RECORDING_DAYS, Command.LOGOUT), camera.commands())
+        }
+    }
+
+    @Test
+    fun aWrongPasswordIsReportedAfterOneAttempt() = runBlocking {
+        camera.start()
+        val error = assertFailsWith<BcLoginException> {
+            BcClient.connect("127.0.0.1", BcCredentials("viewer", "wrong-secret"), camera.port)
+        }
+        assertEquals(BcLoginException.Reason.BAD_CREDENTIALS, error.reason)
+        assertEquals(9, error.remainingAttempts)
+        assertFalse(error.toString().contains("wrong-secret"))
+        assertEquals(listOf(Command.LOGIN), camera.commands())
+    }
+
+    @Test
+    fun credentialsDoNotShowTheirValues() {
+        assertFalse(credentials.toString().contains("viewer"))
+        assertFalse(credentials.toString().contains("test_1"))
+    }
+
+    @Test
+    fun aClosedPortIsReported() = runBlocking<Unit> {
+        camera.close()
+        assertFailsWith<BcDisconnectedException> { BcClient.connect("127.0.0.1", credentials, camera.port) }
+    }
+
+    // Recordings
+
+    @Test
+    fun recordingDaysStartAtIndexZero() {
+        camera.on(Command.RECORDING_DAYS) { request ->
+            assertEquals(LocalDateTime.of(2026, 2, 28, 23, 59, 59), request.xml!!.find("DayRecords")!!.time("endTime"))
+            xml("DayRecords") {
+                node("DayRecordList") {
+                    node("DayRecord") {
+                        node("dayTypeList") {
+                            for (day in listOf(0, 27, 28)) node("dayType") { leaf("index", day); leaf("type", "normal") }
+                        }
+                    }
+                }
+            }
+        }
+        session { client ->
+            val expected = setOf(LocalDate.of(2026, 2, 1), LocalDate.of(2026, 2, 28))
+            assertEquals(expected, client.recordingDays(YearMonth.of(2026, 2)), "index 28 is not a day of this month")
+        }
+    }
+
+    private fun XmlWriter.file(index: Int) = node("FileInfo") {
+        leaf("channelId", 0)
+        leaf("name", "01$index")
+        leaf("Id", "/mnt/sda/$index.mp4")
+        leaf("streamType", "subStream")
+        leaf("recordType", "md, people")
+        leaf("sizeL", 10)
+        leaf("sizeH", 1)
+        time("startTime", LocalDateTime.of(2026, 12, 22, 1, 0).plusMinutes(index.toLong()))
+        time("endTime", LocalDateTime.of(2026, 12, 22, 1, 0, 30).plusMinutes(index.toLong()))
+    }
+
+    @Test
+    fun recordingsReadEveryPageAndCloseTheSearch() {
+        for (end in listOf(200, 300, 400)) {
+            camera.close()
+            camera = FakeCamera()
+            var page = 0
+            camera.on(Command.FILE_SEARCH_OPEN) { xml("FileInfoList") { node("FileInfo") { leaf("handle", 4) } } }
+            camera.on(Command.FILE_SEARCH_NEXT) { request ->
+                assertEquals(4, request.xml!!.find("FileInfo")!!.int("handle"))
+                when (page++) {
+                    0 -> xml("FileInfoList") { (40..79).forEach { file(it) } }
+                    1 -> xml("FileInfoList") { (0..6).forEach { file(it) } }
+                    else -> status(end)
+                }
+            }
+            camera.on(Command.FILE_SEARCH_CLOSE) { status(200) }
+            session { client ->
+                val files = client.recordings(LocalDate.of(2026, 12, 22), StreamQuality.SUB)
+                assertEquals(47, files.size)
+                assertEquals("/mnt/sda/0.mp4", files.first().id)
+                assertEquals((1L shl 32) + 10, files.first().sizeBytes)
+                assertEquals(setOf("md", "people"), files.first().triggers)
+            }
+            assertEquals(1, camera.commands().count { it == Command.FILE_SEARCH_CLOSE })
+        }
+    }
+
+    @Test
+    fun theSearchIsClosedAfterAnErrorToo() {
+        camera.on(Command.FILE_SEARCH_OPEN) { xml("FileInfoList") { node("FileInfo") { leaf("handle", 4) } } }
+        camera.on(Command.FILE_SEARCH_NEXT) { status(500) }
+        camera.on(Command.FILE_SEARCH_CLOSE) { status(200) }
+        session { client ->
+            val error = assertFailsWith<BcStatusException> {
+                client.recordings(LocalDate.of(2026, 12, 22), StreamQuality.SUB)
+            }
+            assertEquals(500, error.status)
+        }
+        assertTrue(Command.FILE_SEARCH_CLOSE in camera.commands())
+    }
+
+    // Streams
+
+    private val keyFrame = ByteArray(5000) { (it * 5).toByte() }
+
+    @Test
+    fun liveDecryptsMediaAndStopsWhenTheCollectorStops() {
+        camera.on(Command.LIVE_START) { request ->
+            val preview = request.xml!!.find("Preview")!!
+            assertEquals("externStream", preview.string("streamType"))
+            assertEquals(1024, preview.int("handle"))
+            media(MediaBytes.info())
+            val frame = MediaBytes.video(key = true, micros = 1, data = keyFrame)
+            media(frame.copyOf(4000), encrypted = 1024)
+            continuation(frame.copyOfRange(4000, 4500))
+            continuation(frame.copyOfRange(4500, frame.size))
+        }
+        camera.on(Command.LIVE_STOP) { status(200) }
+        session { client ->
+            val records = client.live(StreamQuality.EXTERN).take(2).toList()
+            assertIs<MediaRecord.StreamInfo>(records[0])
+            assertContentEquals(keyFrame, assertIs<MediaRecord.Video>(records[1]).data)
+        }
+        val stop = camera.requests.single { it.command == Command.LIVE_STOP }
+        assertEquals(1024, stop.xml!!.find("Preview")!!.int("handle"))
+    }
+
+    @Test
+    fun aRefusedStreamReportsTheStatus() {
+        camera.on(Command.LIVE_START) { status(400) }
+        camera.on(Command.LIVE_STOP) { status(200) }
+        session { client ->
+            assertEquals(400, assertFailsWith<BcStatusException> { client.live(StreamQuality.MAIN).first() }.status)
+        }
+    }
+
+    @Test
+    fun playSeeksFirstAndAcceptsTheSequenceNumberInTheHeader() {
+        var sequence = 0
+        camera.on(Command.PLAY_SEEK) { request ->
+            val seek = request.xml!!.find("ReplaySeek")!!
+            sequence = seek.int("seq")!!
+            assertEquals(LocalDateTime.of(2026, 12, 22, 1, 0, 10), seek.time("seekTime"))
+            status(200)
+        }
+        camera.on(Command.PLAY_START) {
+            media(MediaBytes.info())
+            media(MediaBytes.video(key = true, micros = 1, data = keyFrame), encrypted = 1024, flags = sequence)
+            status(300)
+        }
+        camera.on(Command.PLAY_STOP) { status(200) }
+        val start = LocalDateTime.of(2026, 12, 22, 1, 0)
+        val recording = Recording(0, "/mnt/sda/1.mp4", "011", StreamQuality.SUB, start, start.plusMinutes(1), 1, setOf())
+        session { client ->
+            val records = client.play(recording, from = start.plusSeconds(10)).toList()
+            assertContentEquals(keyFrame, assertIs<MediaRecord.Video>(records.last()).data)
+        }
+        val expected = listOf(Command.LOGIN, Command.PLAY_SEEK, Command.PLAY_START, Command.PLAY_STOP, Command.LOGOUT)
+        assertEquals(expected, camera.commands())
+    }
+
+    /** A 60 s recording. The camera sends [seconds] of it and then nothing more, like the real one. */
+    private fun playUntilSilence(seconds: Int, timeouts: BcTimeouts): List<MediaRecord> {
+        camera.on(Command.PLAY_SEEK) { status(200) }
+        camera.on(Command.PLAY_START) {
+            media(MediaBytes.info())
+            for (i in 0..seconds) media(MediaBytes.video(key = i == 0, micros = i * 1_000_000L, data = keyFrame))
+        }
+        camera.on(Command.PLAY_STOP) { status(200) }
+        val start = LocalDateTime.of(2026, 12, 22, 1, 0)
+        val recording = Recording(0, "/mnt/sda/1.mp4", "011", StreamQuality.SUB, start, start.plusMinutes(1), 1, setOf())
+        var records = emptyList<MediaRecord>()
+        session(timeouts) { records = it.play(recording).toList() }
+        return records
+    }
+
+    @Test
+    fun playEndsWhenTheCameraIsSilentAtTheEndOfTheRecording() {
+        assertEquals(60, playUntilSilence(58, BcTimeouts(reply = 5_000, streamEnd = 200)).size)
+        assertTrue(Command.PLAY_STOP in camera.commands())
+    }
+
+    @Test
+    fun aPlaybackThatStallsInTheMiddleIsAnError() {
+        assertFailsWith<BcTimeoutException> { playUntilSilence(20, BcTimeouts(reply = 600, streamEnd = 200)) }
+        assertTrue(Command.PLAY_STOP in camera.commands())
+    }
+
+    private val from = LocalDateTime.of(2026, 12, 22, 11, 32, 41)
+
+    @Test
+    fun downloadReportsTheSizeAndEnds() {
+        camera.on(Command.DOWNLOAD_START) {
+            xml("FileInfoList") { node("FileInfo") { leaf("sizeL", 3257082); leaf("sizeH", 0); leaf("FileCount", 1) } }
+            media(MediaBytes.info())
+            // More messages than the reply buffer holds.
+            repeat(500) { media(MediaBytes.video(key = false, micros = it.toLong(), data = ByteArray(50)), encrypted = 32) }
+            status(300)
+        }
+        camera.on(Command.DOWNLOAD_STOP) { status(200) }
+        session { client ->
+            val events = client.download(from, from.plusMinutes(2), StreamQuality.SUB)
+                .onEach { if (it is DownloadEvent.Started) delay(200) }
+                .toList()
+            assertEquals(3257082, assertIs<DownloadEvent.Started>(events.first()).sizeBytes)
+            assertEquals(502, events.size)
+            assertTrue(client.isOpen)
+        }
+        assertTrue(Command.DOWNLOAD_STOP in camera.commands())
+    }
+
+    @Test
+    fun onlyTheMainStreamTurnsSupportSubOff() {
+        camera.on(Command.DOWNLOAD_START) { status(300) }
+        camera.on(Command.DOWNLOAD_STOP) { status(200) }
+        session { client ->
+            for (quality in StreamQuality.entries) client.download(from, from.plusMinutes(1), quality).toList()
+        }
+        val sent = camera.requests.filter { it.command == Command.DOWNLOAD_START }.map { it.xml!!.find("FileInfo")!! }
+        assertEquals(
+            listOf("mainStream" to 0, "externStream" to 1, "subStream" to 1),
+            sent.map { it.string("streamType") to it.int("supportSub") },
+        )
+    }
+
+    @Test
+    fun aSessionStaysUsableAfterAStreamIsCancelled() {
+        camera.on(Command.DOWNLOAD_START) {
+            repeat(2000) { media(MediaBytes.video(key = false, micros = it.toLong(), data = ByteArray(500))) }
+        }
+        camera.on(Command.DOWNLOAD_STOP) { status(200) }
+        camera.on(Command.RECORDING_DAYS) { xml("DayRecords") { } }
+        session { client ->
+            client.download(from, from.plusMinutes(2), StreamQuality.SUB).take(3).toList()
+            assertEquals(emptySet(), client.recordingDays(YearMonth.of(2026, 12)))
+        }
+    }
+
+    // Connection
+
+    @Test
+    fun aLostConnectionEndsARunningStream() {
+        camera.on(Command.LIVE_START) {
+            media(MediaBytes.info())
+            hangUp()
+        }
+        session { client ->
+            assertFailsWith<BcDisconnectedException> { client.live(StreamQuality.SUB).toList() }
+            assertFalse(client.isOpen)
+            assertFailsWith<BcDisconnectedException> { client.recordingDays(YearMonth.of(2026, 12)) }
+        }
+    }
+
+    @Test
+    fun aMissingReplyIsATimeoutAndTheSessionGoesOn() {
+        camera.on(Command.RECORDING_DAYS) { }
+        camera.on(Command.LIVE_START) { media(MediaBytes.info()) }
+        camera.on(Command.LIVE_STOP) { status(200) }
+        session(BcTimeouts(reply = 200)) { client ->
+            assertFailsWith<BcTimeoutException> { client.recordingDays(YearMonth.of(2026, 12)) }
+            assertIs<MediaRecord.StreamInfo>(client.live(StreamQuality.SUB).first())
+        }
+    }
+
+    @Test
+    fun anIdleSessionSendsKeepalives() {
+        session(BcTimeouts(keepalive = 100, dead = 1_000)) { client ->
+            delay(1_500)
+            assertTrue(client.isOpen)
+        }
+        assertTrue(camera.commands().count { it == Command.KEEPALIVE } >= 3)
+    }
+
+    @Test
+    fun aSilentCameraIsDetected() {
+        camera.on(Command.KEEPALIVE) { }
+        camera.on(Command.LIVE_START) { }
+        session(BcTimeouts(reply = 10_000, keepalive = 100, dead = 500)) { client ->
+            assertFailsWith<BcDisconnectedException> { client.live(StreamQuality.SUB).first() }
+        }
+    }
+
+    @Test
+    fun aSlowConsumerIsNotMistakenForASilentCamera() {
+        camera.on(Command.DOWNLOAD_START) {
+            repeat(300) { media(MediaBytes.video(key = false, micros = it.toLong(), data = ByteArray(50))) }
+            status(300)
+        }
+        camera.on(Command.DOWNLOAD_STOP) { status(200) }
+        session(BcTimeouts(keepalive = 100, dead = 400)) { client ->
+            var seen = 0
+            client.download(from, from.plusMinutes(1), StreamQuality.SUB).collect { if (seen++ == 0) delay(1_200) }
+            assertEquals(300, seen)
+        }
+    }
+
+    @Test
+    fun parallelRequestsGetTheirOwnReplies() {
+        camera.on(Command.RECORDING_DAYS) { request ->
+            val month = request.xml!!.find("DayRecords")!!.time("startTime")!!.monthValue
+            xml("DayRecords") { node("dayTypeList") { node("dayType") { leaf("index", month) } } }
+        }
+        session { client ->
+            val results = (1..12).map { month ->
+                with(kotlinx.coroutines.CoroutineScope(Dispatchers.Default)) {
+                    async { client.recordingDays(YearMonth.of(2026, month)).single().dayOfMonth }
+                }
+            }.map { it.await() }
+            assertEquals((2..13).toList(), results)
+        }
+    }
+}

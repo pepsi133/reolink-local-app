@@ -1,0 +1,385 @@
+package org.reolinklocal.bc
+
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.YearMonth
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * A logged-in session with one camera over TCP port 9000.
+ *
+ * All functions are safe to call from any coroutine. The flows are cold: a stream starts when you
+ * collect the flow, and stops when you cancel the collection.
+ */
+public class BcClient private constructor(
+    private val connection: BcConnection,
+    public val deviceInfo: DeviceInfo,
+) {
+    // The camera keeps one seek position for the whole session, so only one playback can run.
+    private val playbackLock = Mutex()
+    private val downloadLock = Mutex()
+    private val searchLock = Mutex()
+    private val seekSequence = AtomicInteger((System.currentTimeMillis() / 1000).toInt())
+
+    public val isOpen: Boolean get() = connection.isOpen
+
+    /** Live video and audio. The first record is [MediaRecord.StreamInfo]. The flow has no normal end. */
+    public fun live(quality: StreamQuality, channel: Int = 0): Flow<MediaRecord> = flow {
+        val handle = quality.handle(channel)
+        val start = XmlWriter.body("Preview") {
+            leaf("channelId", channel)
+            leaf("handle", handle)
+            leaf("streamType", quality.wireName)
+            leaf("policy", "newestIFrame")
+        }
+        stream(Command.LIVE_START, start, stop = {
+            connection.request(
+                Command.LIVE_STOP,
+                XmlWriter.body("Preview") {
+                    leaf("channelId", channel)
+                    leaf("handle", handle)
+                },
+            )
+        }) { emit(it) }
+    }
+
+    /** Days of [month] that have at least one recording. */
+    public suspend fun recordingDays(month: YearMonth, channel: Int = 0): Set<LocalDate> {
+        val body = XmlWriter.body("DayRecords") {
+            time("startTime", month.atDay(1).atStartOfDay())
+            time("endTime", month.atEndOfMonth().atTime(23, 59, 59))
+            node("DayRecordList") {
+                node("DayRecord") {
+                    leaf("index", 0)
+                    leaf("channelId", channel)
+                }
+            }
+        }
+        val days = connection.request(Command.RECORDING_DAYS, body).requireOk().xml().find("dayTypeList")
+        return days?.children("dayType").orEmpty()
+            .mapNotNull { it.int("index") }
+            .filter { it in 0 until month.lengthOfMonth() }
+            .mapTo(sortedSetOf()) { month.atDay(it + 1) }
+    }
+
+    /** All recordings of one day, oldest first. */
+    public suspend fun recordings(day: LocalDate, quality: StreamQuality, channel: Int = 0): List<Recording> =
+        searchLock.withLock {
+            val open = XmlWriter.body("FileInfoList") {
+                node("FileInfo") {
+                    leaf("searchAITrack", 0)
+                    leaf("channelId", channel)
+                    leaf("streamType", quality.wireName)
+                    leaf("recordType", RECORD_TYPES.joinToString(", "))
+                    node("fileRecordType") { RECORD_TYPES.forEach { leaf("i", it) } }
+                    time("startTime", day.atStartOfDay())
+                    time("endTime", day.atTime(23, 59, 59))
+                }
+            }
+            val opened = connection.request(Command.FILE_SEARCH_OPEN, open)
+            if (opened.status in STATUS_NO_FILES) return emptyList()
+            val handle = opened.requireOk().xml().find("FileInfo")?.int("handle")
+                ?: throw BcProtocolException("The file search returned no handle")
+            val next = XmlWriter.body("FileInfoList") {
+                node("FileInfo") {
+                    leaf("channelId", channel)
+                    leaf("searchAITrack", 0)
+                    leaf("handle", handle)
+                }
+            }
+            try {
+                val found = mutableListOf<Recording>()
+                repeat(MAX_PAGES) {
+                    val page = connection.request(Command.FILE_SEARCH_NEXT, next)
+                    if (page.status in STATUS_NO_FILES) return found.sortedBy { it.start }
+                    page.requireOk()
+                    val files = if (page.payload.isEmpty()) emptyList() else {
+                        page.xml().find("FileInfoList")?.children("FileInfo").orEmpty()
+                    }
+                    if (files.isEmpty()) return found.sortedBy { it.start }
+                    files.mapNotNullTo(found) { it.toRecording(channel, quality) }
+                }
+                throw BcProtocolException("The file search did not end after $MAX_PAGES pages")
+            } finally {
+                // The camera allows only a few open searches, so close this one in every case.
+                cleanUp { connection.request(Command.FILE_SEARCH_CLOSE, next) }
+            }
+        }
+
+    /**
+     * Plays [recording] from [from]. To seek, cancel the flow and call this function again with the
+     * new time. A second playback waits until the first one stops.
+     *
+     * The camera can send the video faster than real time, so the player must use the timestamps.
+     * The flow ends shortly after the last record.
+     */
+    public fun play(recording: Recording, from: LocalDateTime = recording.start): Flow<MediaRecord> = flow {
+        playbackLock.withLock {
+            val sequence = seekSequence.incrementAndGet()
+            val seek = XmlWriter.body("ReplaySeek") {
+                leaf("channelId", recording.channel)
+                leaf("seq", sequence)
+                time("seekTime", from)
+            }
+            connection.request(Command.PLAY_SEEK, seek).requireOk()
+
+            val start = XmlWriter.body("FileInfoList") {
+                node("FileInfo") {
+                    leaf("channelId", recording.channel)
+                    leaf("Id", recording.id)
+                    leaf("supportSub", recording.quality.supportSub)
+                    leaf("playSpeed", 1)
+                    leaf("streamType", recording.quality.wireName)
+                }
+            }
+            val remaining = Duration.between(from, recording.end)
+            var firstMicros: Long? = null
+            var lastMicros = 0L
+            stream(Command.PLAY_START, start, mayEnd = {
+                firstMicros != null && lastMicros - firstMicros!! >= remaining.minus(END_TOLERANCE).toMillis() * 1000
+            }, stop = {
+                connection.request(
+                    Command.PLAY_STOP,
+                    XmlWriter.body("FileInfoList") {
+                        node("FileInfo") {
+                            leaf("channelId", recording.channel)
+                            leaf("name", recording.name)
+                            leaf("streamType", recording.quality.wireName)
+                        }
+                    },
+                )
+            }) { record ->
+                if (record is MediaRecord.Video) {
+                    if (firstMicros == null) firstMicros = record.timestampMicros
+                    lastMicros = record.timestampMicros
+                }
+                emit(record)
+            }
+        }
+    }
+
+    /**
+     * Downloads the recordings between [start] and [end] (camera local time) as fast as the camera
+     * can send them. The flow ends normally after the last record.
+     */
+    public fun download(
+        start: LocalDateTime,
+        end: LocalDateTime,
+        quality: StreamQuality,
+        channel: Int = 0,
+    ): Flow<DownloadEvent> = flow {
+        require(start < end) { "The start of the range must be before its end" }
+        downloadLock.withLock {
+            val body = XmlWriter.body("FileInfoList") {
+                node("FileInfo") {
+                    leaf("channelId", channel)
+                    leaf("supportSub", quality.supportSub)
+                    leaf("streamType", quality.wireName)
+                    time("startTime", start)
+                    time("endTime", end)
+                }
+            }
+            stream(
+                Command.DOWNLOAD_START,
+                body,
+                stop = { connection.request(Command.DOWNLOAD_STOP) },
+                onInfo = { info ->
+                    val file = info.find("FileInfo")
+                    val high = file?.long("sizeH") ?: 0
+                    val low = file?.long("sizeL") ?: 0
+                    emit(DownloadEvent.Started((high shl 32) + low, file?.int("FileCount") ?: 0))
+                },
+            ) { emit(DownloadEvent.Media(it)) }
+        }
+    }
+
+    /** Logs out and closes the connection. Running flows fail with [BcDisconnectedException]. */
+    public suspend fun close() {
+        withContext(NonCancellable) {
+            try {
+                withTimeoutOrNull(LOGOUT_TIMEOUT) {
+                    val body = XmlWriter.body("LoginUser") { leaf("userVer", 1) }
+                    connection.request(Command.LOGOUT, body)
+                }
+            } catch (_: BcException) {
+                // The connection is already gone.
+            } finally {
+                connection.close()
+            }
+        }
+    }
+
+    /** Starts a media stream, passes on its records, and always sends the stop command. */
+    private suspend fun stream(
+        command: Int,
+        body: ByteArray,
+        stop: suspend () -> Unit,
+        mayEnd: () -> Boolean = { false },
+        onInfo: suspend (XmlNode) -> Unit = {},
+        onRecord: suspend (MediaRecord) -> Unit,
+    ) {
+        val demuxer = MediaDemuxer()
+        val exchange = connection.open(command, body)
+        try {
+            while (true) {
+                val message = exchange.receive(mayEnd) ?: return
+                when {
+                    message.isMedia -> for (record in demuxer.feed(message.payload)) onRecord(record)
+                    message.status == STATUS_END -> return
+                    message.status != STATUS_OK -> throw BcStatusException(command, message.status)
+                    message.payload.isNotEmpty() -> onInfo(message.xml())
+                }
+            }
+        } finally {
+            exchange.close()
+            cleanUp { stop() }
+        }
+    }
+
+    public companion object {
+        public const val DEFAULT_PORT: Int = 9000
+
+        private const val MAX_PAGES = 500
+
+        /** A playback starts at a key frame, so it can be shorter than the recording by one key frame interval. */
+        private val END_TOLERANCE: Duration = Duration.ofSeconds(5)
+        private const val LOGOUT_TIMEOUT = 1_000L
+        private const val CLEAN_UP_TIMEOUT = 2_000L
+
+        /** Statuses that mean "no (more) files" in a file search. */
+        private val STATUS_NO_FILES = setOf(STATUS_END, 400)
+
+        private val RECORD_TYPES = listOf(
+            "manual", "sched", "io", "md", "people", "face", "vehicle", "dog_cat", "visitor", "other", "package",
+            "crossline", "intrusion", "loitering", "legacy", "loss",
+        )
+
+        /**
+         * Connects and logs in. It tries the login once only.
+         *
+         * @throws BcLoginException if the camera refuses the login
+         * @throws BcDisconnectedException if the camera is not reachable
+         */
+        public suspend fun connect(
+            host: String,
+            credentials: BcCredentials,
+            port: Int = DEFAULT_PORT,
+            timeouts: BcTimeouts = BcTimeouts(),
+        ): BcClient {
+            val connection = BcConnection.open(host, port, timeouts)
+            try {
+                return BcClient(connection, login(connection, credentials))
+            } catch (e: Throwable) {
+                connection.close()
+                throw e
+            }
+        }
+
+        private suspend fun login(connection: BcConnection, credentials: BcCredentials): DeviceInfo {
+            val hello = connection.send(BcFrame.handshake(number = 0)).let { exchange ->
+                try {
+                    exchange.receive()
+                } finally {
+                    exchange.close()
+                }
+            }
+            if (hello.flags ushr 16 != BcFrame.CLASS_HANDSHAKE_REPLY) throw loginError(hello)
+            val nonce = hello.xml().find("Encryption")?.string("nonce")
+                ?: throw BcProtocolException("The camera sent no login nonce")
+
+            // The low byte is the encryption mode: 0 none, 1 XOR, 2 and 3 AES, 0x1X full AES.
+            val mode = hello.status and 0xff
+            // Set the cipher before the login. The camera can push encrypted events right after it.
+            connection.cipher = when {
+                mode == 0 -> BcCipher.Plain
+                mode == 1 -> BcCipher.Xor
+                mode == 2 || mode == 3 || mode and 0xf0 == 0x10 ->
+                    BcCipher.Aes(BcHash.aesKey(nonce, credentials.password))
+                else -> throw BcProtocolException("Unknown encryption mode $mode")
+            }
+
+            val document = XmlWriter.document {
+                node("body") {
+                    node("LoginUser", "1.1") {
+                        leaf("userName", BcHash.login(credentials.user, nonce))
+                        leaf("password", BcHash.login(credentials.password, nonce))
+                        leaf("userVer", 1)
+                    }
+                    node("LoginNet", "1.1") {
+                        leaf("type", "LAN")
+                        leaf("udpPort", 0)
+                    }
+                }
+            }
+            val cipher = if (mode == 0) BcCipher.Plain else BcCipher.Xor
+            val exchange = connection.send(
+                BcFrame(Command.LOGIN, 0, BcFrame.FLAGS_REQUEST, ByteArray(0), cipher.encrypt(document, 0)),
+            )
+            val reply = try {
+                exchange.receive()
+            } finally {
+                exchange.close()
+            }
+            if (reply.status != STATUS_OK) throw loginError(reply)
+            val info = reply.xml().find("DeviceInfo")
+            return DeviceInfo(
+                type = info?.string("type"),
+                channelCount = info?.int("channelNum") ?: 1,
+                hasStorage = (info?.int("sdCard") ?: 0) > 0 || (info?.int("diskNum") ?: 0) > 0,
+                ptzMode = info?.string("ptzMode"),
+            )
+        }
+
+        private fun loginError(reply: BcMessage): BcLoginException {
+            val remaining = try {
+                if (reply.payload.isEmpty()) null else reply.xml().find("LoginErrInfo")?.int("remainTimes")
+            } catch (_: BcProtocolException) {
+                null
+            }
+            val reason = when (reply.status) {
+                401 -> BcLoginException.Reason.BAD_CREDENTIALS
+                406 -> BcLoginException.Reason.REFUSED
+                409 -> BcLoginException.Reason.TOO_MANY_USERS
+                else -> BcLoginException.Reason.OTHER
+            }
+            return BcLoginException(reason, reply.status, remaining)
+        }
+
+        private fun XmlNode.toRecording(channel: Int, quality: StreamQuality): Recording? {
+            val name = string("name").orEmpty()
+            return Recording(
+                channel = int("channelId") ?: channel,
+                // Old firmware has no Id. The name then has the same function.
+                id = string("Id") ?: name.ifEmpty { return null },
+                name = name,
+                quality = StreamQuality.fromWire(string("streamType")) ?: quality,
+                start = time("startTime") ?: return null,
+                end = time("endTime") ?: return null,
+                sizeBytes = ((long("sizeH") ?: 0) shl 32) + (long("sizeL") ?: 0),
+                triggers = string("recordType").orEmpty()
+                    .split(',')
+                    .map { it.trim() }
+                    .filterTo(linkedSetOf()) { it.isNotEmpty() && it != "none" },
+            )
+        }
+
+        /** Sends a stop command even if the caller was cancelled. A failure here must not hide the real error. */
+        private suspend fun cleanUp(block: suspend () -> Unit) {
+            withContext(NonCancellable) {
+                try {
+                    withTimeoutOrNull(CLEAN_UP_TIMEOUT) { block() }
+                } catch (_: BcException) {
+                    // The camera drops the stream when the connection closes.
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,66 @@
+package org.reolinklocal.bc
+
+import java.time.LocalDateTime
+
+/** Login data of one camera. [toString] does not show the values. */
+public class BcCredentials(internal val user: String, internal val password: String) {
+    init {
+        require(user.isNotEmpty()) { "The user name is empty" }
+    }
+
+    override fun toString(): String = "BcCredentials(***)"
+}
+
+/** Stream quality. The names in the official app are Clear, Balanced and Fluent. */
+public enum class StreamQuality(internal val wireName: String, private val tier: Int) {
+    /** "Clear" */
+    MAIN("mainStream", 0),
+
+    /** "Balanced". Not every camera has it. */
+    EXTERN("externStream", 4),
+
+    /** "Fluent" */
+    SUB("subStream", 1),
+    ;
+
+    /** Recordings: with 1, the camera sends the sub stream file, whatever the stream name says. */
+    internal val supportSub: Int get() = if (this == MAIN) 0 else 1
+
+    internal fun handle(channel: Int): Int = (tier shl 8) or channel
+
+    internal companion object {
+        fun fromWire(name: String?): StreamQuality? = entries.firstOrNull { it.wireName.equals(name, ignoreCase = true) }
+    }
+}
+
+/** What the camera says about itself in the login reply. */
+public class DeviceInfo(
+    /** For example `ipc` or `nvr`. */
+    public val type: String?,
+    public val channelCount: Int,
+    public val hasStorage: Boolean,
+    /** For example `af` for a motorized lens, or `none`. */
+    public val ptzMode: String?,
+)
+
+/** One recording on the SD card. The times are camera local time. */
+public class Recording(
+    public val channel: Int,
+    /** Path on the camera. The play command needs it. */
+    public val id: String,
+    /** Short name. The stop command needs it. */
+    public val name: String,
+    public val quality: StreamQuality,
+    public val start: LocalDateTime,
+    public val end: LocalDateTime,
+    public val sizeBytes: Long,
+    /** Why the camera recorded, for example `md` (motion), `people` or `vehicle`. */
+    public val triggers: Set<String>,
+)
+
+public sealed interface DownloadEvent {
+    /** Always the first event. */
+    public class Started(public val sizeBytes: Long, public val fileCount: Int) : DownloadEvent
+
+    public class Media(public val record: MediaRecord) : DownloadEvent
+}

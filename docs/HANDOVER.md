@@ -1,0 +1,81 @@
+# Handover
+
+Status on 2026-12-23. Read this file first in a new session, then `docs/requirements.md`.
+
+## Where the project is
+
+- The first code exists: `bc-client/`, a Kotlin client for port 9000 with tests. Login, live view, calendar, file
+  list, playback and download work against a real RLC-822A. There is no Android app yet.
+- Static reverse engineering of the official Reolink Android app
+  (4.65.4.20261130) is done. The first test against a real camera (RLC-822A) is done too: login, live view,
+  calendar, file list, playback, seek and download were captured and decrypted. See
+  `docs/protocol/capture-findings-rlc-822a.md`.
+- Private data about the owner's cameras and the test bench is in `.ai_local/` (untracked):
+  `.ai_local/cameras.md` and `.ai_local/HANDOVER-local.md`. Read both.
+- The decompiled app and the scratch files of the analysis are in `.ai_local/tmp/`
+  (see `docs/official-app/apk-provenance.md` to rebuild them).
+
+## Document map
+
+| File | Content |
+|---|---|
+| `bc-client/README.md` | The Kotlin protocol client: functions, tests, limits |
+| `docs/requirements.md` | Goal, priorities, constraints |
+| `docs/official-app/ui-flows.md` | What the official app does on screen: live grid, quality menu, playback calendar and timeline, download of a time range |
+| `docs/official-app/apk-provenance.md` | APK version, hashes, signing certificate, app layout, how to rebuild the working tree |
+| `docs/official-app/java-layer.md` | Java/Kotlin layer: JNA bridge, adding a device by IP, storage, live, playback, download, zoom/focus call flows |
+| `docs/official-app/react-native-layer.md` | React Native layer: settings screens, the `jsonApiPost` JSON channel, quality enum, zoom/focus |
+| `docs/official-app/native-bcsdk.md` | Native SDK `libBCSDKWrapper.so`: API groups, wire header, encryption, login, connection paths, media and MP4 muxing |
+| `docs/protocol/bc-message-catalog.md` | BC message IDs and XML request templates for login, live, calendar, file search, playback, seek, download by time, PTZ, zoom/focus; full 707-entry command table |
+| `docs/protocol/capture-findings-rlc-822a.md` | Measured protocol behavior from a decrypted capture: encryption, stream handles, seek, download |
+| `docs/official-app/cloud-endpoints.md` | Every cloud host, port and UID prefix found in the three layers. Use it for the firewall rules |
+| `docs/research/baichuan-protocol.md` | Open-source knowledge of the BC protocol (reolink_aio, nvrview, neolink) and licensing |
+| `docs/research/http-api-and-oss-survey.md` | HTTP API (`/cgi-bin/api.cgi`), RTSP/RTMP/FLV URLs, open-source clients, license notes |
+
+## Main findings
+
+1. The official app talks to cameras only through Reolink's own **BC protocol** (TCP 9000 on the LAN,
+   UDP P2P through `p2p*.reolink.com` otherwise). It does not use the HTTP API, RTSP or ONVIF.
+2. A device can be added **by IP address** (host, port 9000, user, password) without a cloud account.
+   The app still makes cloud calls at start-up. Whether it works with them blocked is not yet tested.
+3. Stream qualities: Clear = stream 0 (main), Balanced = 4 (extern), Fluent = 1 (sub).
+4. Playback: a calendar with one bit per day, the day's file list in batches of up to 200 files,
+   and playback by file (V1) or by time (V2), chosen by a device ability flag.
+5. Download: `BCSDK_StartDownloadByTime` produces MP4 with Reolink's own muxer. The 120 s limit
+   exists only in the official UI.
+6. Zoom/focus: absolute position (`RemoteStartZoomFocus`, cmd 0 = zoom, 1 = focus, range from
+   `GetZoomFocusInfo`), plus continuous PTZ moves.
+7. The research report on BC encryption and login is confirmed by the binary.
+
+## Recommended technical direction
+
+- One protocol for all three priorities: a clean-room **BC client in Kotlin** (login, live, calendar,
+  file search, playback with seek, download by time). The official app uses BC for every device class,
+  including doorbells and NVRs, so BC is the one protocol that each of the owner's devices must support. Video decode on the phone
+  with `MediaCodec`, MP4 output with `MediaMuxer`.
+- Optional quick prototype: RTSP live view with Media3 for cameras that have RTSP turned on. It gives
+  a working live view in days, while the BC client is built. Do not build playback on the HTTP API:
+  downloads and Range requests are unreliable on several device classes (see the HTTP report).
+- Do not copy code from the official app, neolink (AGPL) or reolinkapipy (GPL).
+  reolink_aio (MIT) and nvrview (MIT/Apache) can be read and ported with attribution.
+
+## Next steps
+
+1. **Dynamic verification**, partly done on 2026-12-22 (the "Still open" list in
+   `capture-findings-rlc-822a.md` is what remains). It runs on the rooted test phone (bench details in `.ai_local/HANDOVER-local.md`).
+   The open questions and the frida hook targets are at the end of `java-layer.md`,
+   `native-bcsdk.md`, `react-native-layer.md` and `bc-message-catalog.md`. The quickest route:
+   turn on the SDK's own XML logging with `BCSDK_SetLogLevel`, add one basic camera by IP,
+   and capture TCP 9000 with `tcpdump` on the phone while you open live view, the calendar,
+   a file list, playback, seek and a download.
+   Use only a camera without a speaker, or do not touch talk, quick reply or siren controls.
+2. **Firewall**: block the cameras from the internet. Use `cloud-endpoints.md` to recognise what
+   they and the app try to reach. Give the cameras a local NTP server first, because recordings and
+   the timeline depend on the camera clock. One camera in the screen recording showed a
+   clock that did not match the others. Then check that local login on TCP 9000 still works.
+3. **App skeleton**: Kotlin, minSdk 28, on top of `bc-client`. It needs an Android SDK, which is not installed on the
+   development PC. Modules: the device repository (user-entered host, port and credentials, stored encrypted with
+   Android Keystore), live view, playback, download.
+4. **MP4 output** for downloads: `toMp4Samples` in `bc-client` prepares the samples and cuts out the gaps. The Android
+   part, which passes them to `MediaMuxer`, is still to do.
+5. **More models**: run `LiveCameraTest` against the other cameras of the owner.
