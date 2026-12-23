@@ -3,12 +3,22 @@ package org.reolinklocal.bc
 import java.time.LocalDateTime
 
 /** Login data of one camera. [toString] does not show the values. */
-public class BcCredentials(internal val user: String, internal val password: String) {
+public class BcCredentials(
+    internal val user: String,
+    internal val password: String,
+    /** True for an account from [BcClient.redeem]. The camera refuses it as a normal user. */
+    internal val isShared: Boolean = false,
+) {
     init {
         require(user.isNotEmpty()) { "The user name is empty" }
     }
 
     override fun toString(): String = "BcCredentials(***)"
+}
+
+/** An account that the camera created for a shared user. Use it with `BcCredentials(user, accessKey, isShared = true)`. */
+public class SharedAccount(public val user: String, public val accessKey: String) {
+    override fun toString(): String = "SharedAccount(***)"
 }
 
 /** Stream quality. The names in the official app are Clear, Balanced and Fluent. */

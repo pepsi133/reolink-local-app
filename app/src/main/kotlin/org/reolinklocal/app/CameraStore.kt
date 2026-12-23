@@ -21,15 +21,19 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 class Camera(
-    val id: String = UUID.randomUUID().toString(),
+    val id: String,
     val name: String,
     val host: String,
     val port: Int,
     val user: String,
     val password: String,
+    /** True if a share link created the account. [password] is then the access key. */
+    val isShared: Boolean = false,
 ) {
     override fun toString() = "Camera(***)"
 }
+
+fun newCameraId(): String = UUID.randomUUID().toString()
 
 /** The camera list. The file is encrypted with a key that never leaves Android Keystore. */
 class CameraStore(context: Context) {
@@ -57,7 +61,8 @@ class CameraStore(context: Context) {
                     .put("host", camera.host)
                     .put("port", camera.port)
                     .put("user", camera.user)
-                    .put("password", camera.password),
+                    .put("password", camera.password)
+                    .put("isShared", camera.isShared),
             )
         }
         val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key()) }
@@ -90,6 +95,7 @@ class CameraStore(context: Context) {
                     port = item.getInt("port"),
                     user = item.getString("user"),
                     password = item.getString("password"),
+                    isShared = item.optBoolean("isShared"),
                 )
             }
         } catch (_: GeneralSecurityException) {

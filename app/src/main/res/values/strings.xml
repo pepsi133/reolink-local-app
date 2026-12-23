@@ -12,6 +12,15 @@
     <string name="port">Port</string>
     <string name="user">User</string>
     <string name="password">Password</string>
+    <string name="login_account">User and password</string>
+    <string name="login_link">Share link</string>
+    <string name="link_help">Create a share link for this camera in the official app. The camera then creates an account for this phone.</string>
+    <string name="link_replace_help">This camera uses the account of a share link. Enter a new link only to replace that account.</string>
+    <string name="share_link">Link (reolink://shareV2 …)</string>
+    <string name="link_key">Authorization key</string>
+    <string name="error_link_key">The link and the authorization key do not match.</string>
+    <string name="error_link_refused">The camera refused the link (code %1$d). Create a new link in the official app.</string>
+    <string name="error_link_connection">The camera did not answer. Make sure that the address is correct.</string>
     <string name="save">Save</string>
     <string name="delete">Delete</string>
     <string name="delete_question">Delete this camera from the app?</string>

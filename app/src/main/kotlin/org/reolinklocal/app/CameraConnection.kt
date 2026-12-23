@@ -62,8 +62,8 @@ class CameraConnection(val camera: Camera, private val scope: CoroutineScope) {
         client = null
         refused?.let { throw it }
         try {
-            return BcClient.connect(camera.host, BcCredentials(camera.user, camera.password), camera.port)
-                .also { client = it }
+            val credentials = BcCredentials(camera.user, camera.password, camera.isShared)
+            return BcClient.connect(camera.host, credentials, camera.port).also { client = it }
         } catch (e: BcLoginException) {
             if (e.reason == BcLoginException.Reason.BAD_CREDENTIALS || e.reason == BcLoginException.Reason.REFUSED) {
                 refused = e

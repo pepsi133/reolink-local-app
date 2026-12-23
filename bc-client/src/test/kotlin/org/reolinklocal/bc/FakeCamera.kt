@@ -3,6 +3,7 @@ package org.reolinklocal.bc
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 
@@ -11,6 +12,8 @@ internal class FakeCamera(
     private val user: String = "viewer",
     private val password: String = "Zażółć-test_1!",
     private val mode: Int = 0x12,
+    /** The camera gives [user] and [password] to the client that sends this code, and accepts only shared logins. */
+    private val authCode: String? = null,
 ) : AutoCloseable {
     class Request(val command: Int, val number: Int, val xml: XmlNode?)
 
@@ -106,7 +109,18 @@ internal class FakeCamera(
         }
         val sent = XmlNode.parse(BcCipher.Xor.decrypt(frame.payload, frame.number)).find("LoginUser")!!
         requests += Request(1, frame.number, sent)
-        val valid = sent.string("userName") == BcHash.login(user, NONCE) &&
+        if (sent.string("authType") == "getAccesskey") {
+            val isRight = sent.find("AuthInfo")?.string("authCode") == BcHash.login(authCode.orEmpty(), NONCE)
+            val codeCipher = BcCipher.Aes(BcHash.aesKey(NONCE, authCode.orEmpty()))
+            fun secret(text: String) = Base64.getEncoder().encodeToString(codeCipher.encrypt(text.toByteArray().copyOf(33), 0))
+            val body = if (!isRight) ByteArray(0) else xor(XmlWriter.body("accessInfo") {
+                leaf("userName", secret(user)); leaf("accesskey", secret(password))
+            })
+            out.write(BcFrame(1, frame.number, if (isRight) 200 else 401, ByteArray(0), body).encode())
+            return
+        }
+        val valid = sent.string("authType") == (if (authCode == null) null else "authLogin") &&
+            sent.string("userName") == BcHash.login(user, NONCE) &&
             sent.string("password") == BcHash.login(password, NONCE)
         if (mode != 1) cipher = BcCipher.Aes(BcHash.aesKey(NONCE, password))
         val reply = if (valid) {

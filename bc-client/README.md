@@ -12,6 +12,7 @@ looked up in reolink_aio (MIT).
 | Function | Purpose |
 |---|---|
 | `BcClient.connect` | Connects and logs in. It tries the login once only, because the camera counts failures |
+| `ShareLink.open`, `BcClient.redeem` | Reads a share link of the official app, and exchanges its code for an account on the camera |
 | `live` | Live video and audio in three qualities |
 | `recordingDays`, `recordings` | Days with recordings, and the recordings of one day |
 | `play` | Playback from any time in a recording |
@@ -33,7 +34,7 @@ Two more tests run only if you set these environment variables:
 | Test | Variables |
 |---|---|
 | `CaptureReplayTest` | `BC_CAPTURE_DIR` (directory with `*.cam.bin` streams), `BC_CAPTURE_PASS` |
-| `LiveCameraTest` | `BC_LIVE_HOST`, `BC_LIVE_USER`, `BC_LIVE_PASS`, optional `BC_LIVE_OUT` for the raw streams |
+| `LiveCameraTest` | `BC_LIVE_HOST`, `BC_LIVE_USER`, `BC_LIVE_PASS`, `BC_LIVE_SHARED=1` for the account of a share link, optional `BC_LIVE_OUT` for the raw streams |
 
 `LiveCameraTest` only reads. It changes no settings, does not move the lens and makes no sound.
 

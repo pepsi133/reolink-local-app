@@ -1,5 +1,6 @@
 package org.reolinklocal.app
 
+import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -30,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,7 +43,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.reolinklocal.bc.BcClient
+import org.reolinklocal.bc.BcException
+import org.reolinklocal.bc.BcLoginException
+import org.reolinklocal.bc.ShareLink
 import org.reolinklocal.bc.StreamQuality
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -120,24 +129,54 @@ fun EditScreen(camera: Camera?, onSave: (Camera) -> Unit, onDelete: (Camera) -> 
     var name by rememberSaveable { mutableStateOf(camera?.name.orEmpty()) }
     var host by rememberSaveable { mutableStateOf(camera?.host.orEmpty()) }
     var port by rememberSaveable { mutableStateOf((camera?.port ?: BcClient.DEFAULT_PORT).toString()) }
-    var user by rememberSaveable { mutableStateOf(camera?.user.orEmpty()) }
-    // Not saveable: the system would write the password to its own storage.
-    val password = remember { TextFieldState(camera?.password.orEmpty()) }
+    val account = camera?.takeIf { !it.isShared }
+    var user by rememberSaveable { mutableStateOf(account?.user.orEmpty()) }
+    // Not saveable: the system would write the secrets to its own storage.
+    val password = remember { TextFieldState(account?.password.orEmpty()) }
+    var link by remember { mutableStateOf("") }
+    val linkKey = remember { TextFieldState() }
+    var usesLink by rememberSaveable { mutableStateOf(camera?.isShared == true) }
+    var isRedeeming by remember { mutableStateOf(false) }
+    var linkError by remember { mutableStateOf<VideoState.Failed?>(null) }
+    val scope = rememberCoroutineScope()
     var asksDelete by remember { mutableStateOf(false) }
     val portNumber = port.toIntOrNull()?.takeIf { it in 1..65535 }
-    val isComplete = host.isNotBlank() && user.isNotEmpty() && portNumber != null
-    val save = {
-        if (portNumber != null) {
-            val address = host.trim()
-            val title = name.trim().ifEmpty { address }
-            val secret = password.text.toString()
-            onSave(
-                if (camera == null) {
-                    Camera(name = title, host = address, port = portNumber, user = user, password = secret)
-                } else {
-                    Camera(camera.id, title, address, portNumber, user, secret)
-                },
-            )
+    // Without a new link, a shared camera keeps its account.
+    val keepsShare = camera?.isShared == true && link.isBlank()
+    val hasLogin = if (usesLink) keepsShare || (link.isNotBlank() && linkKey.text.isNotEmpty()) else user.isNotEmpty()
+    val isComplete = host.isNotBlank() && hasLogin && portNumber != null && !isRedeeming
+    fun saveAs(loginName: String, secret: String, isShared: Boolean, deviceName: String = "") {
+        val address = host.trim()
+        val title = name.trim().ifEmpty { deviceName }.ifEmpty { address }
+        onSave(Camera(camera?.id ?: newCameraId(), title, address, portNumber ?: return, loginName, secret, isShared))
+    }
+    suspend fun redeem(port: Int) {
+        val content = ShareLink.open(link, linkKey.text.toString())
+        if (content == null) {
+            linkError = VideoState.Failed(R.string.error_link_key, retries = false)
+            return
+        }
+        try {
+            val shared = BcClient.redeem(host.trim(), content.authCode, Build.MODEL, port)
+            saveAs(shared.user, shared.accessKey, isShared = true, content.deviceName)
+        } catch (e: BcLoginException) {
+            linkError = VideoState.Failed(R.string.error_link_refused, e.status, retries = false)
+        } catch (_: BcException) {
+            linkError = VideoState.Failed(R.string.error_link_connection, retries = false)
+        }
+    }
+    val save: () -> Unit = {
+        when {
+            portNumber == null -> Unit
+            !usesLink -> saveAs(user, password.text.toString(), isShared = false)
+            camera != null && keepsShare -> saveAs(camera.user, camera.password, isShared = true)
+            else -> scope.launch {
+                isRedeeming = true
+                linkError = null
+                // The camera accepts a code once. If the user leaves the screen now, the account must not get lost.
+                withContext(NonCancellable) { redeem(portNumber) }
+                isRedeeming = false
+            }
         }
     }
 
@@ -158,8 +197,20 @@ fun EditScreen(camera: Camera?, onSave: (Camera) -> Unit, onDelete: (Camera) -> 
             Field(name, { name = it }, R.string.name)
             Field(host, { host = it }, R.string.host, KeyboardType.Uri)
             Field(port, { port = it }, R.string.port, KeyboardType.Number)
-            Field(user, { user = it }, R.string.user, KeyboardType.Ascii)
-            OutlinedSecureTextField(password, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.password)) })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(!usesLink, { usesLink = false }, { Text(stringResource(R.string.login_account)) })
+                FilterChip(usesLink, { usesLink = true }, { Text(stringResource(R.string.login_link)) })
+            }
+            if (usesLink) {
+                Text(stringResource(if (camera?.isShared == true) R.string.link_replace_help else R.string.link_help))
+                Field(link, { link = it }, R.string.share_link, KeyboardType.Uri)
+                SecureField(linkKey, R.string.link_key)
+                if (isRedeeming) Text(stringResource(R.string.connecting))
+                linkError?.let { Text(stringResource(it.message, it.code ?: 0), color = MaterialTheme.colorScheme.error) }
+            } else {
+                Field(user, { user = it }, R.string.user, KeyboardType.Ascii)
+                SecureField(password, R.string.password)
+            }
             if (camera != null) TextButton({ asksDelete = true }) { Text(stringResource(R.string.delete)) }
         }
     }
@@ -172,6 +223,10 @@ fun EditScreen(camera: Camera?, onSave: (Camera) -> Unit, onDelete: (Camera) -> 
         )
     }
 }
+
+@Composable
+private fun SecureField(state: TextFieldState, label: Int) =
+    OutlinedSecureTextField(state, Modifier.fillMaxWidth(), label = { Text(stringResource(label)) })
 
 @Composable
 private fun Field(value: String, onChange: (String) -> Unit, label: Int, type: KeyboardType = KeyboardType.Text) {

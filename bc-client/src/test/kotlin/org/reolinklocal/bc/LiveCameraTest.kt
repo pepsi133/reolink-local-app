@@ -129,7 +129,7 @@ class LiveCameraTest {
         assumeTrue(host.isNotEmpty() && user.isNotEmpty() && password.isNotEmpty(), "no camera configured")
         out?.mkdirs()
         runBlocking {
-            val client = BcClient.connect(host, BcCredentials(user, password))
+            val client = BcClient.connect(host, BcCredentials(user, password, isShared = System.getenv("BC_LIVE_SHARED") == "1"))
             try {
                 println("login: type ${client.deviceInfo.type}, storage ${client.deviceInfo.hasStorage}")
                 for (quality in StreamQuality.entries) watch("live-$quality", 5, client.live(quality))

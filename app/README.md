@@ -7,6 +7,8 @@ network code. It connects only to the camera addresses that the user enters, and
 
 - Camera list: name, address, port, user and password. The file is encrypted with a key in Android Keystore, and it is
   excluded from backups.
+- Login with a user and password, or with a share link of the official app. The camera creates its own account for the
+  link. A link works once.
 - Grid with live video of all cameras in the Fluent quality.
 - Single view with the qualities Clear, Balanced and Fluent.
 - Playback of the SD card: calendar of the days with recordings, list of the day, timeline, seek, pause, jumps of 10 s,

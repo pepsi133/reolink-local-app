@@ -71,6 +71,29 @@ class BcClientTest {
     }
 
     @Test
+    fun aShareCodeGivesAnAccountThatCanLogIn() = runBlocking {
+        camera.close()
+        camera = FakeCamera(authCode = "123456789").start()
+        val account = BcClient.redeem("127.0.0.1", "123456789", "test phone", camera.port)
+        assertEquals("viewer", account.user)
+        assertEquals("test phone", camera.requests.single().xml?.find("AuthInfo")?.string("phoneModel"))
+        BcClient.connect("127.0.0.1", BcCredentials(account.user, account.accessKey, isShared = true), camera.port).close()
+        assertFailsWith<BcLoginException> {
+            BcClient.connect("127.0.0.1", BcCredentials(account.user, account.accessKey), camera.port)
+        }
+        assertFalse(account.toString().contains("viewer"))
+    }
+
+    @Test
+    fun aWrongShareCodeIsSentOnce() = runBlocking {
+        camera.close()
+        camera = FakeCamera(authCode = "123456789").start()
+        val error = assertFailsWith<BcLoginException> { BcClient.redeem("127.0.0.1", "987654321", "x", camera.port) }
+        assertEquals(BcLoginException.Reason.BAD_CREDENTIALS, error.reason)
+        assertEquals(1, camera.requests.size)
+    }
+
+    @Test
     fun credentialsDoNotShowTheirValues() {
         assertFalse(credentials.toString().contains("viewer"))
         assertFalse(credentials.toString().contains("test_1"))

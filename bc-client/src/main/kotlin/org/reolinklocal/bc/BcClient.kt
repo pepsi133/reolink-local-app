@@ -11,6 +11,7 @@ import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
+import java.util.Base64
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -287,7 +288,51 @@ public class BcClient private constructor(
             }
         }
 
-        private suspend fun login(connection: BcConnection, credentials: BcCredentials): DeviceInfo {
+        /**
+         * Exchanges the code of a [ShareLink] for a permanent account on the camera. It sends the code once only.
+         * [label] is the name of this device in the list of shared users of the camera.
+         *
+         * @throws BcLoginException if the camera refuses the code
+         */
+        public suspend fun redeem(
+            host: String,
+            authCode: String,
+            label: String,
+            port: Int = DEFAULT_PORT,
+            timeouts: BcTimeouts = BcTimeouts(),
+        ): SharedAccount {
+            val connection = BcConnection.open(host, port, timeouts)
+            try {
+                val hello = hello(connection)
+                val reply = loginRequest(connection, hello) {
+                    leaf("authType", "getAccesskey")
+                    node("AuthInfo") {
+                        leaf("authCode", BcHash.login(authCode, hello.nonce))
+                        leaf("phoneModel", label)
+                    }
+                }
+                if (reply.status != STATUS_OK) throw loginError(reply)
+                val info = reply.xml().find("accessInfo")
+                val cipher = BcCipher.Aes(BcHash.aesKey(hello.nonce, authCode))
+                fun value(name: String): String {
+                    val bytes = try {
+                        Base64.getDecoder().decode(info?.string(name).orEmpty())
+                    } catch (e: IllegalArgumentException) {
+                        throw BcProtocolException("The camera sent a bad account", e)
+                    }
+                    val text = String(cipher.decrypt(bytes, 0), Charsets.UTF_8).substringBefore('\u0000')
+                    if (text.isEmpty()) throw BcProtocolException("The camera sent no account")
+                    return text
+                }
+                return SharedAccount(value("userName"), value("accesskey"))
+            } finally {
+                connection.close()
+            }
+        }
+
+        private class Hello(val nonce: String, val mode: Int)
+
+        private suspend fun hello(connection: BcConnection): Hello {
             val hello = connection.send(BcFrame.handshake(number = 0)).let { exchange ->
                 try {
                     exchange.receive()
@@ -300,7 +345,13 @@ public class BcClient private constructor(
                 ?: throw BcProtocolException("The camera sent no login nonce")
 
             // The low byte is the encryption mode: 0 none, 1 XOR, 2 and 3 AES, 0x1X full AES.
-            val mode = hello.status and 0xff
+            return Hello(nonce, hello.status and 0xff)
+        }
+
+        private suspend fun login(connection: BcConnection, credentials: BcCredentials): DeviceInfo {
+            val hello = hello(connection)
+            val nonce = hello.nonce
+            val mode = hello.mode
             // Set the cipher before the login. The camera can push encrypted events right after it.
             connection.cipher = when {
                 mode == 0 -> BcCipher.Plain
@@ -310,27 +361,11 @@ public class BcClient private constructor(
                 else -> throw BcProtocolException("Unknown encryption mode $mode")
             }
 
-            val document = XmlWriter.document {
-                node("body") {
-                    node("LoginUser", "1.1") {
-                        leaf("userName", BcHash.login(credentials.user, nonce))
-                        leaf("password", BcHash.login(credentials.password, nonce))
-                        leaf("userVer", 1)
-                    }
-                    node("LoginNet", "1.1") {
-                        leaf("type", "LAN")
-                        leaf("udpPort", 0)
-                    }
-                }
-            }
-            val cipher = if (mode == 0) BcCipher.Plain else BcCipher.Xor
-            val exchange = connection.send(
-                BcFrame(Command.LOGIN, 0, BcFrame.FLAGS_REQUEST, ByteArray(0), cipher.encrypt(document, 0)),
-            )
-            val reply = try {
-                exchange.receive()
-            } finally {
-                exchange.close()
+            val reply = loginRequest(connection, hello) {
+                if (credentials.isShared) leaf("authType", "authLogin")
+                leaf("userName", BcHash.login(credentials.user, nonce))
+                leaf("password", BcHash.login(credentials.password, nonce))
+                leaf("userVer", 1)
             }
             if (reply.status != STATUS_OK) throw loginError(reply)
             val info = reply.xml().find("DeviceInfo")
@@ -340,6 +375,31 @@ public class BcClient private constructor(
                 hasStorage = (info?.int("sdCard") ?: 0) > 0 || (info?.int("diskNum") ?: 0) > 0,
                 ptzMode = info?.string("ptzMode"),
             )
+        }
+
+        private suspend fun loginRequest(
+            connection: BcConnection,
+            hello: Hello,
+            loginUser: XmlWriter.() -> Unit,
+        ): BcMessage {
+            val document = XmlWriter.document {
+                node("body") {
+                    node("LoginUser", "1.1", loginUser)
+                    node("LoginNet", "1.1") {
+                        leaf("type", "LAN")
+                        leaf("udpPort", 0)
+                    }
+                }
+            }
+            val cipher = if (hello.mode == 0) BcCipher.Plain else BcCipher.Xor
+            val exchange = connection.send(
+                BcFrame(Command.LOGIN, 0, BcFrame.FLAGS_REQUEST, ByteArray(0), cipher.encrypt(document, 0)),
+            )
+            try {
+                return exchange.receive()
+            } finally {
+                exchange.close()
+            }
         }
 
         private fun loginError(reply: BcMessage): BcLoginException {

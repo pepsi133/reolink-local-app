@@ -220,7 +220,17 @@ NUL-terminated (16+15 bytes stored at 0x398fa6–0x398fb0). So H(x) = upper-case
 
 Other login variants exist: `BaichuanDevice::signatureLoginV3` ("signature v3", needs a cloud UID/`cUID`) and
 `BaichuanDevice::authCodelogin` (V2 with `nonceLen` check). They serve cloud-bound "account devices"; not needed
-for local login. [confirmed names; details open]
+for local login with a user and password. [confirmed names]
+
+`authCodelogin` works locally and gives access to a camera on which the owner can only create a share link. Confirmed
+with a Duo 3 PoE:
+
+1. The handshake is the same as in a normal login. Then the client sends `LoginUser` with `authType` =
+   `getAccesskey` and `AuthInfo` (`authCode` = H(code + nonce), `phoneModel` = a free label).
+2. The reply (status 200) has `accessInfo` with `userName` and `accesskey`. Both are Base64 of AES-128-CFB, with the
+   key made from `nonce-code` in the same way as the session key.
+3. A code works once. The second try gets status 414.
+4. All later logins use this account with `authType` = `authLogin`. Without `authType` the camera answers 401.
 
 Login error strings: "login failed rspCode(%d), token out of time", "token out of client time"; reply parser
 `net_login_error_info_x2s` reads `remainTimes` (lockout counter). [confirmed]
