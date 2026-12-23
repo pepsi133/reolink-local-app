@@ -2,7 +2,14 @@ package org.reolinklocal.bc
 
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -30,7 +37,49 @@ public class BcClient private constructor(
     private val searchLock = Mutex()
     private val seekSequence = AtomicInteger((System.currentTimeMillis() / 1000).toInt())
 
+    private val alarmStates = MutableStateFlow<Map<Int, Set<String>>?>(null)
+    private val alarmLock = Mutex()
+    private var watchesAlarms = false
+
+    init {
+        connection.onPush = ::readPush
+    }
+
     public val isOpen: Boolean get() = connection.isOpen
+
+    /**
+     * What the camera detects now on [channel], for example `md` (motion), `people`, `vehicle`, `dog_cat` or
+     * `visitor`. The names are the same as in [Recording.triggers]. An empty set means that nothing happens.
+     *
+     * The first value comes when the camera sends its state, a moment after the first collection. The flow has no
+     * normal end. It fails with [BcDisconnectedException] when the connection closes. This changes no setting.
+     */
+    public fun alarms(channel: Int = 0): Flow<Set<String>> = channelFlow {
+        alarmLock.withLock {
+            if (!watchesAlarms) {
+                connection.request(Command.ALARM_WATCH).requireOk()
+                watchesAlarms = true
+            }
+        }
+        launch { throw connection.closed.await() }
+        alarmStates.filterNotNull().map { it[channel].orEmpty() }.distinctUntilChanged().collect { send(it) }
+    }
+
+    private fun readPush(message: BcMessage) {
+        if (message.command != Command.ALARM_STATE || message.payload.isEmpty()) return
+        val list = message.xml().find("AlarmEventList") ?: return
+        // A camera with two lenses has one entry for each lens. A list can leave channels out: they keep their state.
+        val seen = mutableMapOf<Int, MutableSet<String>>()
+        for (event in list.children("AlarmEvent")) {
+            val names = seen.getOrPut(event.int("channelId") ?: continue) { mutableSetOf() }
+            names += alarmNames(event.string("status")) + alarmNames(event.string("AItype"))
+            event.child("smartAiTypeList")?.children("smartAiType")?.forEach { names += alarmNames(it.string("type")) }
+        }
+        alarmStates.update { it.orEmpty() + seen }
+    }
+
+    private fun alarmNames(list: String?): List<String> =
+        list.orEmpty().split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() && it != "none" }
 
     /** Live video and audio. The first record is [MediaRecord.StreamInfo]. The flow has no normal end. */
     public fun live(quality: StreamQuality, channel: Int = 0): Flow<MediaRecord> = flow {

@@ -248,6 +248,36 @@ class BcClientTest {
     }
 
     @Test
+    fun reportsWhatTheCameraDetectsNow() {
+        fun XmlWriter.event(channel: Int, status: String, ai: String) = node("AlarmEvent", "1.1") {
+            leaf("channelId", channel); leaf("status", status); leaf("AItype", ai)
+        }
+        camera.on(Command.ALARM_WATCH) {
+            status(200)
+            push(Command.ALARM_STATE, "AlarmEventList") { event(0, "none", "none"); event(1, "MD", "people,vehicle") }
+            push(Command.ALARM_STATE, "AlarmEventList") { event(0, "MD", "none"); event(0, "none", "dog_cat") }
+        }
+        // The camera sends a later state by itself. In this test, another request makes it do that.
+        camera.on(Command.LENS_STATE) {
+            push(Command.ALARM_STATE, "AlarmEventList") { event(0, "none", "none") }
+            xml("StartZoomFocus") { }
+        }
+        session { client ->
+            assertEquals(setOf("md", "dog_cat"), client.alarms().first { it.isNotEmpty() })
+            assertEquals(setOf("md", "people", "vehicle"), client.alarms(channel = 1).first())
+            client.lens()
+            assertEquals(emptySet(), client.alarms().first { it.isEmpty() })
+        }
+        assertEquals(1, camera.commands().count { it == Command.ALARM_WATCH })
+    }
+
+    @Test
+    fun theAlarmFlowFailsWhenTheConnectionCloses() {
+        camera.on(Command.ALARM_WATCH) { status(200); hangUp() }
+        session { client -> assertFailsWith<BcDisconnectedException> { client.alarms().first() } }
+    }
+
+    @Test
     fun switchesTheSpotlightOnAndOff() {
         camera.on(Command.ABILITIES) { xml("Support") { node("item") { leaf("chnID", 0); leaf("ledCtrl", 38) } } }
         camera.on(Command.SPOTLIGHT_STATE) { xml("FloodlightTask") { leaf("channel", 0); leaf("duration", 90) } }

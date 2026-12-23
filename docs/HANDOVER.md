@@ -56,6 +56,10 @@ Status on 2026-12-23. Read this file first in a new session, then `docs/requirem
    needs the channel in the extension (status 400 without it). The camera ignores `duration` in that request and
    switches the light off after the `duration` of command 289 (180 s). A camera without a white light also answers
    289 and accepts 288. Only `ledCtrl` in command 199 tells the difference (38 with a light, 64 without).
+   Detection state, measured on an RLC-811A, a Duo 3 PoE and one more camera: after command 192 (no body), the
+   camera sends command 33 (`AlarmEventList`) with the message number of the 192 request, first as a full state and
+   then on each change. `status` holds `MD` or `none`, `AItype` holds names such as `people` or `vehicle`.
+   Source of the request number: the protocol notes of the project nvrview (MIT or Apache 2.0).
    Two-way audio, measured on the same camera with silence only (2026-12-23): command 10 offers one format (ADPCM,
    16000 Hz, 16 bit, 1024 samples per record, mono, `FDX`). Command 201 (`TalkConfig` with that format, channel in
    the extension) opens the talk with status 200. Command 202 with message number 0, an extension with

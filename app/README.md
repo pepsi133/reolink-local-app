@@ -20,6 +20,10 @@ network code. It connects only to the camera addresses that the user enters, and
 - Sound of the camera in the single view and in the playback, on the phone. It is off until the user turns it on.
 - Zoom and focus in the single view, for a camera with a motorized lens.
 - A switch for the white light in the single view, for a camera that has one.
+- Icons on a live picture, in the grid and in the single view, while the camera detects motion, a person, a vehicle,
+  an animal or a visitor.
+- In the playback, each recording shows why the camera recorded it, as icons and names. The timeline has one color
+  for each reason. Chips above the list filter the list by reason, and the timeline dims the other recordings.
 - Download of a recording or a time range as MP4 to `Movies/Local Cameras`, in Clear and Fluent. The screen stays
   on during a download. The download also continues in the background. The notification shows the progress and has a cancel button.
 - After a network error, the app connects again. After a refused password it waits for the user, because the camera

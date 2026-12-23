@@ -25,6 +25,8 @@ Added on 2026-12-23:
 
 4. Zoom and focus control on the cameras that support it.
 5. A switch for the white light of a camera that has one. Added on 2026-12-23.
+6. Icons for the reason of a recording, colors on the timeline, a filter by reason, and icons on the live picture
+   while a camera detects something. Added on 2026-12-23.
 
 ## Deferred
 

@@ -43,6 +43,7 @@ fun labelStep(secondsPerPixel: Float, minPixels: Float): Int =
 
 private val LABEL_STEPS = listOf(60, 300, 600, 1_800, 3_600, 7_200, 10_800, 21_600, 43_200)
 private const val MIN_SPAN = 600f
+private const val DIMMED = 0.2f
 private const val FIRST_SPAN = 3 * 3_600f
 
 /**
@@ -57,6 +58,7 @@ fun Timeline(
     recordings: List<Recording>,
     position: LocalDateTime?,
     selection: TimeRange?,
+    filter: Set<Trigger>,
     onDrag: (LocalDateTime?) -> Unit,
     onSeek: (LocalDateTime) -> Unit,
     modifier: Modifier = Modifier,
@@ -127,7 +129,14 @@ fun Timeline(
             val to = x(recording.end.secondsOf(day))
             if (to < 0 || from > size.width) continue
             // Short recordings stay visible when the scale is small.
-            drawRect(colors.primary, Offset(from, barTop), Size(maxOf(to - from, 1.dp.toPx()), size.height - barTop))
+            val width = maxOf(to - from, 1.dp.toPx())
+            val alpha = if (recording.matches(filter)) 1f else DIMMED
+            // One stripe for each trigger, the most important one on top.
+            val stripes = triggersOf(recording.triggers).map { it.color }.ifEmpty { listOf(colors.primary) }
+            val stripeHeight = (size.height - barTop) / stripes.size
+            stripes.forEachIndexed { index, color ->
+                drawRect(color.copy(alpha = alpha), Offset(from, barTop + index * stripeHeight), Size(width, stripeHeight))
+            }
         }
         if (selection != null) {
             val from = x(selection.start.secondsOf(day))

@@ -1,6 +1,10 @@
 package org.reolinklocal.app
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -61,7 +65,13 @@ fun PlaybackScreen(camera: Camera, onBack: () -> Unit) {
     /** Not null while the user selects a range for a download. */
     var range by remember(playback.day) { mutableStateOf<TimeRange?>(null) }
     var showsCalendar by remember { mutableStateOf(false) }
+    /** The list and the timeline show only recordings with one of these triggers. Empty: all recordings. */
+    var filter by remember(playback.day) { mutableStateOf(emptySet<Trigger>()) }
     val day = playback.day
+    val recordings = playback.recordings.orEmpty()
+    val present = remember(recordings) { Trigger.entries.filter { trigger -> recordings.any { trigger.wire in it.triggers } } }
+    // A trigger that the list does not have cannot filter it. Its chip is not there, so the user cannot turn it off.
+    val active = if (present.size < 2) emptySet() else filter intersect present.toSet()
     KeepScreenOn(playback.plays && playback.state is VideoState.Showing)
 
     Scaffold(
@@ -95,6 +105,7 @@ fun PlaybackScreen(camera: Camera, onBack: () -> Unit) {
                             playback.recordings.orEmpty(),
                             playback.position,
                             range,
+                            active,
                             onDrag = { dragTime = it },
                             onSeek = playback::seek,
                             Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 8.dp),
@@ -103,7 +114,11 @@ fun PlaybackScreen(camera: Camera, onBack: () -> Unit) {
                     DownloadStatus(app.downloads)
                     range?.let { selected ->
                         DownloadPanel(camera, playback, app.downloads, selected, { range = it }, onClose = { range = null })
-                    } ?: Recordings(playback.recordings.orEmpty(), playback.position, onSelect = { playback.seek(it.start) })
+                    } ?: run {
+                        TriggerFilter(present, active, onChange = { filter = it })
+                        val shown = remember(recordings, active) { recordings.filter { it.matches(active) } }
+                        Recordings(shown, playback.position, onSelect = { playback.seek(it.start) })
+                    }
                 }
             },
         )
@@ -190,7 +205,14 @@ private fun Recordings(recordings: List<Recording>, position: LocalDateTime?, on
         items(recordings.asReversed(), key = { it.id }) { recording ->
             val length = Duration.between(recording.start, recording.end).seconds
             ListItem(
-                supportingContent = { Text(recording.triggers.map { triggerName(it) }.joinToString()) },
+                supportingContent = {
+                    val known = triggersOf(recording.triggers)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TriggerIcons(known)
+                        val names = known.map { stringResource(it.label) } + unknownTriggers(recording.triggers)
+                        Text(names.joinToString(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                },
                 trailingContent = { Text("%d:%02d".format(length / 60, length % 60)) },
                 colors = ListItemDefaults.colors(
                     containerColor = MaterialTheme.colorScheme.run { if (recording === current) secondaryContainer else surface },
@@ -201,16 +223,27 @@ private fun Recordings(recordings: List<Recording>, position: LocalDateTime?, on
     }
 }
 
+/** One chip for each trigger that the recordings of the day have. The chips are also the legend of the timeline. */
 @Composable
-private fun triggerName(trigger: String): String = when (trigger) {
-    "md" -> stringResource(R.string.trigger_motion)
-    "people" -> stringResource(R.string.trigger_person)
-    "vehicle" -> stringResource(R.string.trigger_vehicle)
-    "dog_cat" -> stringResource(R.string.trigger_animal)
-    "visitor" -> stringResource(R.string.trigger_visitor)
-    "sched" -> stringResource(R.string.trigger_schedule)
-    else -> trigger
+private fun TriggerFilter(present: List<Trigger>, filter: Set<Trigger>, onChange: (Set<Trigger>) -> Unit) {
+    if (present.size < 2) return
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (trigger in present) {
+            FilterChip(
+                trigger in filter,
+                onClick = { onChange(if (trigger in filter) filter - trigger else filter + trigger) },
+                label = { Text(stringResource(trigger.label)) },
+                leadingIcon = { Icon(trigger.icon, null, Modifier.size(18.dp), tint = trigger.color) },
+            )
+        }
+    }
 }
+
+/** True if the recording has one of the triggers of [filter]. An empty filter accepts all recordings. */
+fun Recording.matches(filter: Set<Trigger>): Boolean = filter.isEmpty() || filter.any { it.wire in triggers }
 
 /** The playback stops while the calendar is open, because the calendar needs replies from the camera. */
 @OptIn(ExperimentalMaterial3Api::class)

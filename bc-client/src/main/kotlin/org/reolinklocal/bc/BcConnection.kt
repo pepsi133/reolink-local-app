@@ -1,6 +1,7 @@
 package org.reolinklocal.bc
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -91,6 +92,13 @@ internal class BcConnection private constructor(
 
     val isOpen: Boolean get() = failure.get() == null
 
+    /** Completes with the cause when this connection closes. */
+    val closed = CompletableDeferred<BcException>()
+
+    /** Gets the state messages that the camera sends by itself. It runs on the reader, so it must be fast. */
+    @Volatile
+    var onPush: ((BcMessage) -> Unit)? = null
+
     private fun start() {
         scope.launch { readLoop() }
         scope.launch { watchSilence() }
@@ -157,7 +165,11 @@ internal class BcConnection private constructor(
                     ?: throw BcDisconnectedException("The camera closed the connection")
                 lastReceived = System.nanoTime()
                 // Frames without an exchange are event pushes, or late frames of a stopped stream.
-                val exchange = exchanges[key(frame.command, frame.number)] ?: continue
+                val exchange = exchanges[key(frame.command, frame.number)]
+                if (exchange == null) {
+                    if (frame.command in Command.PUSHES) push(frame)
+                    continue
+                }
                 val message = BcMessage.decode(frame, cipher, exchange.mediaStarted)
                 if (message.isMedia) exchange.mediaStarted = true
                 deliver(exchange, message)
@@ -166,6 +178,15 @@ internal class BcConnection private constructor(
             fail(e)
         } catch (e: IOException) {
             fail(BcDisconnectedException("Receiving failed", e))
+        }
+    }
+
+    private fun push(frame: BcFrame) {
+        val listener = onPush ?: return
+        try {
+            listener(BcMessage.decode(frame, cipher))
+        } catch (_: BcException) {
+            // A push that this client cannot read must not close the connection.
         }
     }
 
@@ -218,6 +239,7 @@ internal class BcConnection private constructor(
             // Nothing more to do.
         }
         exchanges.values.forEach { it.replies.close(cause) }
+        closed.complete(cause)
         scope.cancel()
         return cause
     }

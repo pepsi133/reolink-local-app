@@ -3,6 +3,7 @@ package org.reolinklocal.app
 import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -77,7 +78,10 @@ fun GridScreen(cameras: List<Camera>, onOpen: (Camera) -> Unit, onAdd: () -> Uni
         ) {
             items(cameras, key = { it.id }) { camera ->
                 Card(Modifier.clickable { onOpen(camera) }) {
-                    LiveVideo(camera, StreamQuality.SUB, inList = true, Modifier.fillMaxWidth())
+                    Box {
+                        LiveVideo(camera, StreamQuality.SUB, inList = true, Modifier.fillMaxWidth())
+                        AlarmBadges(camera, Modifier.align(Alignment.TopStart))
+                    }
                     Text(camera.name, Modifier.padding(8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -104,7 +108,10 @@ fun LiveScreen(camera: Camera, onPlayback: () -> Unit, onEdit: () -> Unit, onBac
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            LiveVideo(camera, quality, inList = false, Modifier.weight(1f, fill = false), hasSound)
+            Box(Modifier.weight(1f, fill = false)) {
+                LiveVideo(camera, quality, inList = false, hasSound = hasSound)
+                AlarmBadges(camera, Modifier.align(Alignment.TopStart))
+            }
             Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (item in StreamQuality.entries) {
                     FilterChip(item == quality, onClick = { quality = item }, label = { Text(stringResource(item.label)) })

@@ -47,6 +47,10 @@ internal class FakeCamera(
 
         fun push(command: Int) = write(BcFrame(command, 0, 200, ByteArray(0), cipher.encrypt("<?xml?>x".toByteArray(), 0)))
 
+        /** A state message that the camera sends by itself. It has the number of the request that asked for such messages. */
+        fun push(command: Int, name: String, content: XmlWriter.() -> Unit) =
+            write(BcFrame(command, request.number, 200, ByteArray(0), cipher.encrypt(XmlWriter.body(name, content), request.number)))
+
         fun hangUp() = socket.close()
 
         private fun send(flags: Int, extension: ByteArray, payload: ByteArray) =

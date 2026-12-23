@@ -16,16 +16,21 @@ internal object Command {
     const val FILE_SEARCH_OPEN = 14
     const val FILE_SEARCH_NEXT = 15
     const val FILE_SEARCH_CLOSE = 16
+    const val ALARM_STATE = 33
     const val KEEPALIVE = 93
     const val PLAY_SEEK = 123
     const val RECORDING_DAYS = 142
     const val DOWNLOAD_START = 143
     const val DOWNLOAD_STOP = 144
+    const val ALARM_WATCH = 192
     const val ABILITIES = 199
     const val SPOTLIGHT_SWITCH = 288
     const val SPOTLIGHT_STATE = 289
     const val LENS_STATE = 294
     const val LENS_MOVE = 295
+
+    /** The camera sends these by itself, after [ALARM_WATCH]. */
+    val PUSHES = setOf(ALARM_STATE)
 }
 
 internal const val STATUS_OK = 200

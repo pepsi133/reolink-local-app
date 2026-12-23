@@ -87,6 +87,8 @@
     <string name="trigger_animal">Animal</string>
     <string name="trigger_visitor">Visitor</string>
     <string name="trigger_schedule">Schedule</string>
+    <string name="trigger_package">Package</string>
+    <string name="trigger_face">Face</string>
     <string name="download">Download</string>
     <string name="downloads">Downloads</string>
     <string name="selection_from">From %1$s</string>

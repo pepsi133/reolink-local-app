@@ -1,6 +1,7 @@
 package org.reolinklocal.bc
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -139,6 +140,7 @@ class LiveCameraTest {
                     "status ${e.status}"
                 }
                 println("lens (ptzMode ${client.deviceInfo.ptzMode}): $lens")
+                println("alarms now: ${kotlinx.coroutines.withTimeoutOrNull(3_000) { client.alarms().first() } ?: "no state message"}")
                 println("spotlight: ${client.spotlight()?.let { "yes, on for ${it.secondsOn} s" } ?: "none"}")
                 for (quality in StreamQuality.entries) watch("live-$quality", 5, client.live(quality))
 
