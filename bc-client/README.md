@@ -27,7 +27,7 @@ module does not decode video and does not write MP4 files. The Android app must 
 ./gradlew :bc-client:test
 ```
 
-A Java 17 or newer runtime is sufficient. The default tests use invented data and a fake camera.
+The build of the whole project needs a JDK 21 and an Android SDK (see `app/README.md`). The default tests use invented data and a fake camera.
 Two more tests run only if you set these environment variables:
 
 | Test | Variables |

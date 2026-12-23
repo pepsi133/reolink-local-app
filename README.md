@@ -7,6 +7,7 @@ Start with `docs/HANDOVER.md`. It holds the current status, the document map and
 
 | File | Content |
 |---|---|
+| `app/` | The Android app |
 | `bc-client/` | Kotlin client for the camera protocol (TCP port 9000), with tests |
 | `docs/HANDOVER.md` | Status, document map, next steps |
 | `docs/requirements.md` | Goal, priorities, constraints |

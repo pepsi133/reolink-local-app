@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Local Cameras</string>
+    <string name="cameras">Cameras</string>
+    <string name="no_cameras">No cameras yet. Add the first one by its IP address.</string>
+    <string name="add_camera">Add camera</string>
+    <string name="edit_camera">Edit camera</string>
+    <string name="edit">Edit</string>
+    <string name="back">Back</string>
+    <string name="name">Name</string>
+    <string name="host">IP address or host name</string>
+    <string name="port">Port</string>
+    <string name="user">User</string>
+    <string name="password">Password</string>
+    <string name="save">Save</string>
+    <string name="delete">Delete</string>
+    <string name="delete_question">Delete this camera from the app?</string>
+    <string name="cancel">Cancel</string>
+    <string name="retry">Try again</string>
+    <string name="quality_main">Clear</string>
+    <string name="quality_extern">Balanced</string>
+    <string name="quality_sub">Fluent</string>
+    <string name="connecting">Connecting…</string>
+    <string name="error_unreachable">Not reachable. The app tries again.</string>
+    <string name="error_password">Wrong user or password. The app does not try again by itself, because the camera locks the account.</string>
+    <string name="error_too_many">Too many users are logged in to the camera.</string>
+    <string name="error_login">The camera refused the login (code %1$d).</string>
+    <string name="error_quality">The camera does not send this quality (code %1$d).</string>
+    <string name="error_decoder">This phone cannot show the video. The app tries again.</string>
+</resources>

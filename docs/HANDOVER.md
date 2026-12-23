@@ -5,7 +5,9 @@ Status on 2026-12-23. Read this file first in a new session, then `docs/requirem
 ## Where the project is
 
 - The first code exists: `bc-client/`, a Kotlin client for port 9000 with tests. Login, live view, calendar, file
-  list, playback and download work against a real RLC-822A. There is no Android app yet.
+  list, playback and download work against a real RLC-822A.
+- The Android app in `app/` has the camera list, the live grid and the single view with three qualities. It was tested on
+  one phone (Android 11) with one camera.
 - Static reverse engineering of the official Reolink Android app
   (4.65.4.20261130) is done. The first test against a real camera (RLC-822A) is done too: login, live view,
   calendar, file list, playback, seek and download were captured and decrypted. See
@@ -19,6 +21,7 @@ Status on 2026-12-23. Read this file first in a new session, then `docs/requirem
 
 | File | Content |
 |---|---|
+| `app/README.md` | The Android app: functions, build, design notes |
 | `bc-client/README.md` | The Kotlin protocol client: functions, tests, limits |
 | `docs/requirements.md` | Goal, priorities, constraints |
 | `docs/official-app/ui-flows.md` | What the official app does on screen: live grid, quality menu, playback calendar and timeline, download of a time range |
@@ -73,9 +76,7 @@ Status on 2026-12-23. Read this file first in a new session, then `docs/requirem
    they and the app try to reach. Give the cameras a local NTP server first, because recordings and
    the timeline depend on the camera clock. One camera in the screen recording showed a
    clock that did not match the others. Then check that local login on TCP 9000 still works.
-3. **App skeleton**: Kotlin, minSdk 28, on top of `bc-client`. It needs an Android SDK, which is not installed on the
-   development PC. Modules: the device repository (user-entered host, port and credentials, stored encrypted with
-   Android Keystore), live view, playback, download.
+3. **App**: the next parts are playback (calendar, day list, timeline, seek), then download, then audio.
 4. **MP4 output** for downloads: `toMp4Samples` in `bc-client` prepares the samples and cuts out the gaps. The Android
    part, which passes them to `MediaMuxer`, is still to do.
 5. **More models**: run `LiveCameraTest` against the other cameras of the owner.
