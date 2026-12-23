@@ -26,8 +26,11 @@ public sealed interface MediaRecord {
         public val isKeyFrame: Boolean,
         /** Camera uptime clock. Only the difference between two frames has a meaning. */
         public val timestampMicros: Long,
-        /** Wall clock time. The camera sends it with key frames only. */
-        public val utc: Instant?,
+        /**
+         * Clock of the camera in full seconds, with key frames only. An RLC-822A puts its local time here as if it
+         * were UTC. Other sources describe real UTC, so do not depend on the time zone.
+         */
+        public val cameraClock: Instant?,
         /** NAL units with Annex B start codes. A key frame starts with the parameter sets. */
         public val data: ByteArray,
     ) : MediaRecord
@@ -115,7 +118,7 @@ internal class MediaDemuxer {
                 codec = detectedCodec ?: label,
                 isKeyFrame = isKeyFrame,
                 timestampMicros = record.getLong(16),
-                utc = if (isKeyFrame && extra >= 4) {
+                cameraClock = if (isKeyFrame && extra >= 4) {
                     Instant.ofEpochSecond(Integer.toUnsignedLong(record.getInt(VIDEO_HEADER)))
                 } else {
                     null

@@ -74,19 +74,18 @@ fun GridScreen(cameras: List<Camera>, onOpen: (Camera) -> Unit, onAdd: () -> Uni
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LiveScreen(camera: Camera, onEdit: () -> Unit, onBack: () -> Unit) {
+fun LiveScreen(camera: Camera, onPlayback: () -> Unit, onEdit: () -> Unit, onBack: () -> Unit) {
     var quality by rememberSaveable { mutableStateOf(StreamQuality.SUB) }
-    val view = LocalView.current
-    DisposableEffect(view) {
-        view.keepScreenOn = true
-        onDispose { view.keepScreenOn = false }
-    }
+    KeepScreenOn(true)
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(camera.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { TextButton(onBack) { Text(stringResource(R.string.back)) } },
-                actions = { TextButton(onEdit) { Text(stringResource(R.string.edit)) } },
+                actions = {
+                    TextButton(onPlayback) { Text(stringResource(R.string.recordings)) }
+                    TextButton(onEdit) { Text(stringResource(R.string.edit)) }
+                },
             )
         },
     ) { padding ->
@@ -101,7 +100,16 @@ fun LiveScreen(camera: Camera, onEdit: () -> Unit, onBack: () -> Unit) {
     }
 }
 
-private val StreamQuality.label
+@Composable
+fun KeepScreenOn(isOn: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(view, isOn) {
+        view.keepScreenOn = isOn
+        onDispose { view.keepScreenOn = false }
+    }
+}
+
+val StreamQuality.label: Int
     get() = when (this) {
         StreamQuality.MAIN -> R.string.quality_main
         StreamQuality.EXTERN -> R.string.quality_extern

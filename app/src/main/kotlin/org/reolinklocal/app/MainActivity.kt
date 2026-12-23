@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { GRID, LIVE, EDIT }
+private enum class Screen { GRID, LIVE, PLAYBACK, EDIT }
 
 @Composable
 private fun App(store: CameraStore) {
@@ -40,7 +40,9 @@ private fun App(store: CameraStore) {
     val camera = cameras.firstOrNull { it.id == cameraId }
     val toGrid = { screen = Screen.GRID }
 
-    BackHandler(enabled = screen != Screen.GRID, onBack = toGrid)
+    val toLive = { screen = Screen.LIVE }
+
+    BackHandler(enabled = screen != Screen.GRID) { if (screen == Screen.PLAYBACK) toLive() else toGrid() }
     when {
         screen == Screen.EDIT -> EditScreen(
             camera,
@@ -54,7 +56,13 @@ private fun App(store: CameraStore) {
             },
             onBack = toGrid,
         )
-        screen == Screen.LIVE && camera != null -> LiveScreen(camera, onEdit = { screen = Screen.EDIT }, onBack = toGrid)
+        screen == Screen.LIVE && camera != null -> LiveScreen(
+            camera,
+            onPlayback = { screen = Screen.PLAYBACK },
+            onEdit = { screen = Screen.EDIT },
+            onBack = toGrid,
+        )
+        screen == Screen.PLAYBACK && camera != null -> PlaybackScreen(camera, onBack = toLive)
         else -> GridScreen(
             cameras,
             onOpen = {

@@ -78,7 +78,17 @@ Everything here is **measured on this one model and firmware**. Other models can
 - **Playback has no end mark.** After the last frame, the camera sends nothing. The official app sends `7` by itself.
   The client must compare the received video with the length of the recording.
 - **A seek works inside a running playback.** After `123`, the running stream continues with the new `seq`.
-- **Playback is not paced.** The camera sent 4.5 s of sub stream video in about 0.8 s.
+- **Playback comes about in real time, after a short burst.** The camera sends the first 8 s of the sub stream at once,
+  and then one key frame interval (4 s) every 4 s. The main stream has almost no burst. A player must use the
+  timestamps, and it must accept late frames.
+- **A playback starts at the key frame that is nearest to the seek time**, before or after it. The key frame interval is
+  4 s in the sub stream and 2 s in the main stream. Close to the end of a sub stream recording, the camera sends the
+  last frames without a key frame, so there is no picture.
+- **The clock in the key frames is camera local time**, in full seconds, written as if it were UTC. Other sources
+  describe real UTC here. In the main stream, the time in the picture was about 2 s ahead of this clock.
+- **The newest recording gets a new name while it grows.** Its end time is part of the name. A playback with the old
+  `Id` fails with status 400. Read the file list again.
+- **There are no recordings in the third quality.** A file search for `externStream` returns the main stream files.
 - The main and the sub recording of one event start up to 3 s apart.
 - A download range that covers two recordings and a 34 s gap works. The timestamps contain the gap, so an MP4 writer
   must decide what to do with it.

@@ -3,6 +3,7 @@ package org.reolinklocal.bc
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import java.io.ByteArrayOutputStream
+import java.time.Instant
 
 /** What an MP4 writer needs, in the order in which it needs it. */
 public sealed interface Mp4Event {
@@ -13,7 +14,13 @@ public sealed interface Mp4Event {
     public class Header(public val video: VideoFormat, public val audio: AudioFormat?) : Mp4Event
 
     /** One video frame with Annex B start codes. */
-    public class Video(public val timeMicros: Long, public val isKeyFrame: Boolean, public val data: ByteArray) : Mp4Event
+    public class Video(
+        public val timeMicros: Long,
+        public val isKeyFrame: Boolean,
+        public val data: ByteArray,
+        /** See [MediaRecord.Video.cameraClock]. */
+        public val cameraClock: Instant? = null,
+    ) : Mp4Event
 
     /** One raw AAC frame, without the ADTS header. */
     public class Audio(public val timeMicros: Long, public val data: ByteArray) : Mp4Event
@@ -111,7 +118,7 @@ internal class Mp4SampleBuilder {
             advance(step, isGap = false)
         }
         lastTimestamp = frame.timestampMicros
-        return before + pass(Mp4Event.Video(videoTime, frame.isKeyFrame, frame.data))
+        return before + pass(Mp4Event.Video(videoTime, frame.isKeyFrame, frame.data, frame.cameraClock))
     }
 
     private fun advance(step: Long, isGap: Boolean) {

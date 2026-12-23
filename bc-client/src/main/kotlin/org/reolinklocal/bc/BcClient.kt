@@ -118,8 +118,12 @@ public class BcClient private constructor(
      * Plays [recording] from [from]. To seek, cancel the flow and call this function again with the
      * new time. A second playback waits until the first one stops.
      *
-     * The camera can send the video faster than real time, so the player must use the timestamps.
+     * The video starts at the key frame that is nearest to [from], so it can start before or after it.
+     * The camera sends the first seconds at once and then about in real time, so the player must use the timestamps.
      * The flow ends shortly after the last record.
+     *
+     * The camera renames its newest recording while it grows. If this function fails with status 400, read the
+     * list again.
      */
     public fun play(recording: Recording, from: LocalDateTime = recording.start): Flow<MediaRecord> = flow {
         playbackLock.withLock {
