@@ -20,6 +20,8 @@ network code. It connects only to the camera addresses that the user enters, and
 - Sound of the camera in the single view and in the playback, on the phone. It is off until the user turns it on.
 - Zoom and focus in the single view, for a camera with a motorized lens.
 - A switch for the white light in the single view, for a camera that has one.
+- "Hold to talk" in the single view, for a camera with a speaker: the phone microphone plays on the camera while the
+  user holds the button. The microphone records only during that time.
 - Icons on a live picture, in the grid and in the single view, while the camera detects motion, a person, a vehicle,
   an animal or a visitor.
 - In the playback, each recording shows why the camera recorded it, as icons and names. The timeline has one color
@@ -66,4 +68,6 @@ You need a JDK 21 and an Android SDK with platform 37.2. Put the SDK path in `lo
   `LensControls` reads the positions again during that time.
 - The camera does not tell if its white light is on. `LightChip` shows what the screen did last, and goes off after
   the time that the camera keeps the light on (180 s on an RLC-811A).
+- `TalkButton` turns off the sound of the camera on the phone while the user talks, so the phone does not play
+  back what the user says. The talk continues for about 1.5 s after the release, because the camera plays late.
 - `targetSdk` is 36. Target 37 needs a new runtime permission for the local network.

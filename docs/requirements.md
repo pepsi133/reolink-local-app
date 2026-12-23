@@ -27,10 +27,12 @@ Added on 2026-12-23:
 5. A switch for the white light of a camera that has one. Added on 2026-12-23.
 6. Icons for the reason of a recording, colors on the timeline, a filter by reason, and icons on the live picture
    while a camera detects something. Added on 2026-12-23.
+7. Talk through the speaker of a camera, while the user holds a button. Added on 2026-12-23.
 
 ## Deferred
 
-- Two-way audio with the doorbell. The owner can add it later.
+- Two-way audio with the doorbell. Talk exists since 2026-12-23 for cameras with a speaker, but it is not tested
+  with the doorbell.
 - Notifications. These will come later from the owner's own automations, not from this app.
 - Camera settings. The web interface of the cameras is the fallback.
 - Battery-powered cameras. Not supported, and not planned.

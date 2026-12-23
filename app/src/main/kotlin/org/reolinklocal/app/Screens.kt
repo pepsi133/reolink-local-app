@@ -94,6 +94,7 @@ fun GridScreen(cameras: List<Camera>, onOpen: (Camera) -> Unit, onAdd: () -> Uni
 fun LiveScreen(camera: Camera, onPlayback: () -> Unit, onEdit: () -> Unit, onBack: () -> Unit) {
     var quality by rememberSaveable { mutableStateOf(StreamQuality.SUB) }
     var hasSound by rememberSaveable { mutableStateOf(false) }
+    var isTalking by remember { mutableStateOf(false) }
     KeepScreenOn(true)
     Scaffold(
         topBar = {
@@ -109,7 +110,8 @@ fun LiveScreen(camera: Camera, onPlayback: () -> Unit, onEdit: () -> Unit, onBac
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.weight(1f, fill = false)) {
-                LiveVideo(camera, quality, inList = false, hasSound = hasSound)
+                // No sound of the camera during talk: the phone must not play back what the user says.
+                LiveVideo(camera, quality, inList = false, hasSound = hasSound && !isTalking)
                 AlarmBadges(camera, Modifier.align(Alignment.TopStart))
             }
             Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -119,6 +121,7 @@ fun LiveScreen(camera: Camera, onPlayback: () -> Unit, onEdit: () -> Unit, onBac
                 FilterChip(hasSound, onClick = { hasSound = !hasSound }, label = { Text(stringResource(R.string.sound)) })
                 LightChip(camera)
             }
+            TalkButton(camera, Modifier.padding(bottom = 8.dp), onTalk = { isTalking = it })
             LensControls(camera)
         }
     }

@@ -13,6 +13,8 @@ internal object Command {
     const val LIVE_STOP = 4
     const val PLAY_START = 5
     const val PLAY_STOP = 7
+    const val TALK_ABILITY = 10
+    const val TALK_CLOSE = 11
     const val FILE_SEARCH_OPEN = 14
     const val FILE_SEARCH_NEXT = 15
     const val FILE_SEARCH_CLOSE = 16
@@ -24,6 +26,8 @@ internal object Command {
     const val DOWNLOAD_STOP = 144
     const val ALARM_WATCH = 192
     const val ABILITIES = 199
+    const val TALK_OPEN = 201
+    const val TALK_SOUND = 202
     const val SPOTLIGHT_SWITCH = 288
     const val SPOTLIGHT_STATE = 289
     const val LENS_STATE = 294

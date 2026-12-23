@@ -1,6 +1,7 @@
 package org.reolinklocal.bc
 
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.channelFlow
@@ -39,6 +40,7 @@ public class BcClient private constructor(
 
     private val alarmStates = MutableStateFlow<Map<Int, Set<String>>?>(null)
     private val alarmLock = Mutex()
+    private val talkLock = Mutex()
     private var watchesAlarms = false
 
     init {
@@ -323,6 +325,76 @@ public class BcClient private constructor(
         connection.request(Command.SPOTLIGHT_SWITCH, body, channelExtension(channel)).requireOk()
     }
 
+    /**
+     * True if the camera has a speaker and accepts talk in the format of this client. This only reads.
+     *
+     * The talk formats alone do not tell that: a camera without a speaker lists the same format.
+     */
+    public suspend fun canTalk(channel: Int = 0): Boolean {
+        val abilities = connection.request(Command.ABILITIES)
+        if (abilities.status != STATUS_OK || abilities.payload.isEmpty()) return false
+        if (abilities.xml().find("Support")?.int("audioTalk") != 1) return false
+        val formats = connection.request(Command.TALK_ABILITY, extension = channelExtension(channel))
+        if (formats.status != STATUS_OK || formats.payload.isEmpty()) return false
+        return formats.xml().find("audioConfigList")?.children("audioConfig").orEmpty().any {
+            it.string("audioType") == "adpcm" && it.int("sampleRate") == TALK_RATE && it.int("samplePrecision") == 16 &&
+                it.int("lengthPerEncoder") == TALK_SAMPLES && it.string("soundTrack") == "mono"
+        }
+    }
+
+    /**
+     * Plays [sound] on the speaker of the camera, until the flow ends. Call it only if [canTalk] is true.
+     *
+     * Each array has [TALK_SAMPLES] samples of 16-bit mono sound at [TALK_RATE]. The flow must give them in real
+     * time, as a microphone does. After the end of the flow, this function sends silence for a short time, because
+     * the camera plays about one second late and drops what it did not play when the talk closes. A cancel closes
+     * the talk at once. Only one talk runs at a time in a session.
+     */
+    public suspend fun talk(sound: Flow<ShortArray>, channel: Int = 0) {
+        talkLock.withLock {
+            val open = XmlWriter.body("TalkConfig") {
+                leaf("channelId", channel)
+                leaf("duplex", "FDX")
+                leaf("audioStreamMode", "followVideoStream")
+                node("audioConfig") {
+                    leaf("audioType", "adpcm")
+                    leaf("sampleRate", TALK_RATE)
+                    leaf("samplePrecision", 16)
+                    leaf("lengthPerEncoder", TALK_SAMPLES)
+                    leaf("soundTrack", "mono")
+                }
+            }
+            try {
+                // Inside the try block: after a cancel during this request, the camera can have an open talk.
+                connection.request(Command.TALK_OPEN, open, channelExtension(channel)).requireOk()
+                val coder = AdpcmCoder()
+                val extension = XmlWriter.document {
+                    node("Extension", "1.1") {
+                        leaf("binaryData", 1)
+                        leaf("channelId", channel)
+                    }
+                }
+                // Sound records have the message number 0, and their sound data is not encrypted.
+                suspend fun post(samples: ShortArray) {
+                    val record = coder.record(samples)
+                    connection.post(BcFrame(Command.TALK_SOUND, 0, BcFrame.FLAGS_REQUEST, connection.cipher.encrypt(extension, 0), record))
+                }
+                var sent = 0
+                sound.collect {
+                    require(it.size == TALK_SAMPLES) { "A talk record needs $TALK_SAMPLES samples" }
+                    post(it)
+                    sent++
+                }
+                if (sent > 0) repeat(TALK_TAIL_RECORDS) {
+                    post(ShortArray(TALK_SAMPLES))
+                    delay(TALK_SAMPLES * 1_000L / TALK_RATE)
+                }
+            } finally {
+                cleanUp { connection.request(Command.TALK_CLOSE, extension = channelExtension(channel)) }
+            }
+        }
+    }
+
     private fun channelExtension(channel: Int): ByteArray =
         XmlWriter.document { node("Extension", "1.1") { leaf("channelId", channel) } }
 
@@ -371,6 +443,15 @@ public class BcClient private constructor(
 
     public companion object {
         public const val DEFAULT_PORT: Int = 9000
+
+        /** Samples in each array of [talk]. */
+        public const val TALK_SAMPLES: Int = 1024
+
+        /** Samples in a second of the sound of [talk]. */
+        public const val TALK_RATE: Int = 16_000
+
+        /** About 1.5 s of silence after the sound. */
+        private const val TALK_TAIL_RECORDS = 24
 
         private const val MAX_PAGES = 500
 

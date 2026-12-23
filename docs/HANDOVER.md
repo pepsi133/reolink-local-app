@@ -68,7 +68,9 @@ Status on 2026-12-23. Read this file first in a new session, then `docs/requirem
    to command 10, so that answer does not tell if a camera can speak. Command 199 tells the difference: the device fields `audioTalk`,
    `audioAlarm` and `audioCfg` were 1 on the RLC-811A and on a Duo 3 PoE, and 0 on a camera without a speaker
    (`audioVersion` of the channel: 31, 31 and 0). The Duo 3 PoE also offers the mode `mixAudioStream`, and its
-   `ledCtrl` is 38, the same as on the RLC-811A. The app has no talk function.
+   `ledCtrl` is 38, the same as on the RLC-811A. The app has a talk
+   function since 2026-12-23. Bytes 8 to 11 of a talk record are `00 01 02 00` (source: the protocol notes of
+   nvrview). Open: nobody listened at the camera yet, so the sound quality and the delay are not known.
 7. The research report on BC encryption and login is confirmed by the binary.
 
 ## Recommended technical direction

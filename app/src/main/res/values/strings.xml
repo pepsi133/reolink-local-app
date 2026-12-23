@@ -68,6 +68,11 @@
     <string name="quality_sub">Fluent</string>
     <string name="sound">Sound</string>
     <string name="light">Light</string>
+    <string name="talk">Hold to talk</string>
+    <string name="talking">Talking</string>
+    <string name="talk_ends">Sending the end</string>
+    <string name="talk_failed">Talk failed. Press again.</string>
+    <string name="talk_no_permission">Talk needs the microphone permission</string>
     <string name="zoom">Zoom</string>
     <string name="focus">Focus</string>
     <string name="recordings">Recordings</string>

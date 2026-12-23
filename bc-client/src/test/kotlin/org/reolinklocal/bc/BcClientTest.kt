@@ -2,8 +2,12 @@ package org.reolinklocal.bc
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
@@ -275,6 +279,60 @@ class BcClientTest {
     fun theAlarmFlowFailsWhenTheConnectionCloses() {
         camera.on(Command.ALARM_WATCH) { status(200); hangUp() }
         session { client -> assertFailsWith<BcDisconnectedException> { client.alarms().first() } }
+    }
+
+    private fun cameraWithTalk(audioTalk: Int) {
+        camera.on(Command.ABILITIES) { xml("Support") { leaf("audioTalk", audioTalk) } }
+        camera.on(Command.TALK_ABILITY) {
+            xml("TalkAbility") {
+                node("audioConfigList") {
+                    node("audioConfig") {
+                        leaf("audioType", "adpcm"); leaf("sampleRate", 16000); leaf("samplePrecision", 16)
+                        leaf("lengthPerEncoder", 1024); leaf("soundTrack", "mono")
+                    }
+                }
+            }
+        }
+        camera.on(Command.TALK_OPEN) { status(200) }
+        camera.on(Command.TALK_SOUND) { status(200) }
+        camera.on(Command.TALK_CLOSE) { status(200) }
+    }
+
+    @Test
+    fun talkOpensSendsTheSoundThenSilenceAndCloses() {
+        cameraWithTalk(audioTalk = 1)
+        session { client ->
+            assertTrue(client.canTalk())
+            client.talk(flowOf(ShortArray(1024) { 1000 }, ShortArray(1024) { -1000 }))
+        }
+        val format = camera.requests.single { it.command == Command.TALK_OPEN }.xml!!.find("audioConfig")!!
+        assertEquals(listOf("adpcm", "16000", "1024"), listOf("audioType", "sampleRate", "lengthPerEncoder").map { format.string(it) })
+        val sound = camera.requests.filter { it.command == Command.TALK_SOUND }
+        assertEquals(2 + 24, sound.size)
+        assertTrue(sound.all { it.number == 0 && it.payload.size == 528 && String(it.payload, 0, 4, Charsets.US_ASCII) == "01wb" })
+        assertTrue(sound[0].payload.drop(16).any { it != 0.toByte() })
+        assertEquals(Command.TALK_CLOSE, camera.commands().dropLast(1).last())
+    }
+
+    @Test
+    fun aCancelledTalkClosesAtOnce() {
+        cameraWithTalk(audioTalk = 1)
+        session { client ->
+            coroutineScope {
+                val talk = launch { client.talk(flow { emit(ShortArray(1024)); delay(60_000) }) }
+                withTimeout(5_000) { while (camera.commands().none { it == Command.TALK_SOUND }) delay(10) }
+                talk.cancel()
+                talk.join()
+            }
+        }
+        assertEquals(1, camera.commands().count { it == Command.TALK_SOUND })
+        assertTrue(Command.TALK_CLOSE in camera.commands())
+    }
+
+    @Test
+    fun aCameraWithoutASpeakerCannotTalkAlsoIfItListsTheFormat() {
+        cameraWithTalk(audioTalk = 0)
+        session { client -> assertFalse(client.canTalk()) }
     }
 
     @Test

@@ -123,24 +123,29 @@ internal class BcConnection private constructor(
         exchanges[key(frame.command, frame.number)] = exchange
         try {
             // Look at the failure after the registration, so that fail() cannot miss this exchange.
-            failure.get()?.let { throw it }
-            withContext(Dispatchers.IO) {
-                writeLock.withLock {
-                    try {
-                        socket.getOutputStream().run {
-                            write(frame.encode())
-                            flush()
-                        }
-                    } catch (e: IOException) {
-                        throw fail(BcDisconnectedException("Sending command ${frame.command} failed", e))
-                    }
-                }
-            }
+            post(frame)
         } catch (e: Throwable) {
             exchange.close()
             throw e
         }
         return exchange
+    }
+
+    /** Sends one frame as it is, and reads no reply. The reader drops the replies. Only talk sound needs this. */
+    suspend fun post(frame: BcFrame) {
+        failure.get()?.let { throw it }
+        withContext(Dispatchers.IO) {
+            writeLock.withLock {
+                try {
+                    socket.getOutputStream().run {
+                        write(frame.encode())
+                        flush()
+                    }
+                } catch (e: IOException) {
+                    throw fail(BcDisconnectedException("Sending command ${frame.command} failed", e))
+                }
+            }
+        }
     }
 
     /** Sends a request and returns its first reply, whatever its status is. */

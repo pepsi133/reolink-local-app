@@ -21,6 +21,7 @@ bits 1 and 2 of `ledCtrl` in the abilities tell that a camera has a white light.
 | `download` | All recorded video in a time range |
 | `lens`, `moveZoom`, `moveFocus` | Reads the zoom and focus positions of a motorized lens, and moves it to a position |
 | `alarms` | What the camera detects now (motion, person, vehicle, animal, visitor), as a flow of state changes |
+| `canTalk`, `talk` | Tells if the camera has a speaker for talk, and plays 16 kHz sound on it (sent as IMA ADPCM) |
 | `spotlight`, `setSpotlight` | Tells if the camera has a white light, and switches it on or off by hand |
 | `toMp4Samples` | Turns a stream into samples for an MP4 writer: codec data, times that start at 0, raw AAC, gaps cut out |
 
@@ -51,6 +52,8 @@ Two more tests run only if you set these environment variables:
 - Zoom and focus are tested with one model (RLC-811A). After a zoom move, the camera focuses by itself for about 8 s.
 - The white light is tested with one model (RLC-811A). The client cannot read if the light is on, because the camera
   reports that only in an event, and the client listens only to the detection events.
+- Talk is tested with one model (RLC-811A), and nobody listened at the camera. A camera that wants encrypted talk
+  sound is not supported. The talk sound of the client is not encrypted, as in the capture that the format comes from.
 - A recording has its reasons for the whole file. The client does not read the time of an event inside a file.
 - No camera search on the LAN (the app has one), and no playback by time (V2).
 - One playback and one download at a time in each session.

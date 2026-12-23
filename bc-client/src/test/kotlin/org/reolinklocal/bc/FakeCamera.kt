@@ -15,7 +15,7 @@ internal class FakeCamera(
     /** The camera gives [user] and [password] to the client that sends this code, and accepts only shared logins. */
     private val authCode: String? = null,
 ) : AutoCloseable {
-    class Request(val command: Int, val number: Int, val xml: XmlNode?)
+    class Request(val command: Int, val number: Int, val xml: XmlNode?, val payload: ByteArray = ByteArray(0))
 
     inner class Reply(private val socket: Socket, private val request: Request) {
         fun status(status: Int) = send(status, ByteArray(0), ByteArray(0))
@@ -93,8 +93,10 @@ internal class FakeCamera(
         while (true) {
             val frame = BcFrame.read(input) ?: break
             if (frame.command == Command.LOGIN) login(socket, frame) else {
-                val xml = if (frame.payload.isEmpty()) null else XmlNode.parse(cipher.decrypt(frame.payload, frame.number))
-                val request = Request(frame.command, frame.number, xml)
+                // Talk sound is not XML and not encrypted.
+                val isSound = frame.command == Command.TALK_SOUND
+                val xml = if (frame.payload.isEmpty() || isSound) null else XmlNode.parse(cipher.decrypt(frame.payload, frame.number))
+                val request = Request(frame.command, frame.number, xml, frame.payload)
                 requests += request
                 handlers[frame.command]?.invoke(Reply(socket, request), request)
             }
