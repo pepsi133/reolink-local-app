@@ -5,7 +5,8 @@ Status on 2026-12-23. Read this file first in a new session, then `docs/requirem
 ## Where the project is
 
 - The first code exists: `bc-client/`, a Kotlin client for port 9000 with tests. Login, live view, calendar, file
-  list, playback and download work against a real RLC-822A, RLC-811A and Duo 3 PoE.
+  list, playback and download work against a real RLC-822A, RLC-811A, Duo 3 PoE and
+  Video Doorbell PoE.
 - The Android app in `app/` has the camera list, the live grid, the single view with three qualities, playback
   (calendar, day list, timeline, seek), and the MP4 download of a time range. It was tested on two phones (Android 11
   and Android 16) with three cameras.

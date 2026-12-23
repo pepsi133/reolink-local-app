@@ -111,6 +111,9 @@ list, playback, seek and download.
 |---|---|---|---|
 | RLC-811A | 3840x2160 H.265 | 896x512 H.264 | 640x360 H.264 |
 | Duo 3 PoE | 7680x2160 H.265 | 2560x720 H.264 | 1536x432 H.264 |
+| Video Doorbell PoE | 2560x1920 H.264 | 896x672 H.264 | 640x480 H.264 |
+
+The doorbell was tested with the app only (share link, live view, day list, playback, download), not with `LiveCameraTest`.
 
 - **On the Duo 3, each part of a large frame has an extension**, but without `binaryData` and `encryptLen`. It has
   `checkPos` and `checkValue`. The value is the first 4 payload bytes as a little-endian number. The payload is plain.

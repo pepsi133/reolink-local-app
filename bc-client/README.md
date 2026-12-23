@@ -40,6 +40,6 @@ Two more tests run only if you set these environment variables:
 
 ## Known limits
 
-- Tested with three models: RLC-822A, RLC-811A and Duo 3 PoE.
+- Tested with four models: RLC-822A, RLC-811A, Duo 3 PoE and Video Doorbell PoE.
 - No zoom and focus control, no camera search on the LAN, and no playback by time (V2).
 - One playback and one download at a time in each session.

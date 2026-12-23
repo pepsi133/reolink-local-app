@@ -23,6 +23,7 @@ The app uses no Reolink cloud and no server. The cameras will be blocked from th
 
 - Two-way audio with the doorbell. The owner can add it later.
 - Notifications. These will come later from the owner's own automations, not from this app.
+- Camera settings. The web interface of the cameras is the fallback.
 - Battery-powered cameras. Not supported, and not planned.
 
 ## Constraints
