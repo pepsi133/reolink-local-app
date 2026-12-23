@@ -5,6 +5,7 @@ import android.app.Application
 class LocalApp : Application() {
     lateinit var store: CameraStore
         private set
+    val logins by lazy { LoginStore(this) }
     val connections = CameraConnections()
     val downloads by lazy { Downloads(this, connections) }
 

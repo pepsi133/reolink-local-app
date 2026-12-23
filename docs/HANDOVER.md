@@ -8,7 +8,8 @@ Status on 2026-12-23. Read this file first in a new session, then `docs/requirem
   list, playback and download work against a real RLC-822A, RLC-811A, Duo 3 PoE and
   Video Doorbell PoE.
 - The Android app in `app/` has the camera list, the live grid, the single view with three qualities, playback
-  (calendar, day list, timeline, seek), and the MP4 download of a time range. It was tested on two phones (Android 11
+  (calendar, day list, timeline, seek), the MP4 download of a time range, and the add of several cameras in one step
+  (search in the local network, saved logins). It was tested on two phones (Android 11
   and Android 16) with three cameras.
 - Static reverse engineering of the official Reolink Android app
   (4.65.4.20261130) is done. The first test against a real camera (RLC-822A) is done too: login, live view,

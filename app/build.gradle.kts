@@ -16,6 +16,8 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1"
+        // A second copy for tests, next to the installed app: -PidSuffix=.dev
+        applicationIdSuffix = providers.gradleProperty("idSuffix").orNull
     }
 
     compileOptions {

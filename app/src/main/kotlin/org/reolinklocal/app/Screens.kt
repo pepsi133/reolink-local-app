@@ -54,12 +54,15 @@ import org.reolinklocal.bc.StreamQuality
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GridScreen(cameras: List<Camera>, onOpen: (Camera) -> Unit, onAdd: () -> Unit) {
+fun GridScreen(cameras: List<Camera>, onOpen: (Camera) -> Unit, onAdd: () -> Unit, onAddSeveral: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.cameras)) },
-                actions = { TextButton(onAdd) { Text(stringResource(R.string.add_camera)) } },
+                actions = {
+                    TextButton(onAddSeveral) { Text(stringResource(R.string.add_several)) }
+                    TextButton(onAdd) { Text(stringResource(R.string.add_camera)) }
+                },
             )
         },
     ) { padding ->

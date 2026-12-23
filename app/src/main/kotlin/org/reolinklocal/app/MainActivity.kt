@@ -27,17 +27,17 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface {
                     KeepScreenOn(app.downloads.state.collectAsState().value is DownloadState.Running)
-                    App(app.store)
+                    App(app.store, app.logins)
                 }
             }
         }
     }
 }
 
-private enum class Screen { GRID, LIVE, PLAYBACK, EDIT }
+private enum class Screen { GRID, LIVE, PLAYBACK, EDIT, BULK }
 
 @Composable
-private fun App(store: CameraStore) {
+private fun App(store: CameraStore, logins: LoginStore) {
     val cameras = store.cameras
     var screen by rememberSaveable { mutableStateOf(Screen.GRID) }
     var cameraId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -60,6 +60,7 @@ private fun App(store: CameraStore) {
             },
             onBack = toGrid,
         )
+        screen == Screen.BULK -> BulkAddScreen(store, logins, onBack = toGrid)
         screen == Screen.LIVE && camera != null -> LiveScreen(
             camera,
             onPlayback = { screen = Screen.PLAYBACK },
@@ -77,6 +78,7 @@ private fun App(store: CameraStore) {
                 cameraId = null
                 screen = Screen.EDIT
             },
+            onAddSeveral = { screen = Screen.BULK },
         )
     }
 }

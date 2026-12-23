@@ -15,6 +15,12 @@ The app uses no Reolink cloud and no server. The cameras will be blocked from th
    a 24-hour timeline, play and seek.
 3. Download of a recording, or of a time range, to the phone as an MP4 file.
 
+Added on 2026-12-23:
+
+- Add several cameras in one step. The user selects cameras from a search in the local network or from typed
+  addresses, and gives them one user and password. The login is typed, or it comes from a list of saved logins in the app.
+  The app sends one login to each camera, and it never tries several logins on a camera by itself.
+
 ## Priority 2
 
 4. Zoom and focus control on the cameras that support it.
