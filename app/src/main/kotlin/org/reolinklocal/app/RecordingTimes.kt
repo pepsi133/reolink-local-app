@@ -106,6 +106,13 @@ class PlaybackClock(private val from: LocalDateTime, private val now: () -> Long
         return start
     }
 
+    /** When to play the sound of this time, or null if no picture is shown yet. The sound follows the picture. */
+    @Synchronized
+    fun soundAt(micros: Long): Long? {
+        if (timeOf(micros) < from) return null
+        return base?.let { it + micros * 1000 }
+    }
+
     private companion object {
         val MAX_DRIFT: Duration = Duration.ofSeconds(2)
         const val MAX_LATE = 100_000_000L

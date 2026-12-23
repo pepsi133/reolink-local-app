@@ -30,19 +30,26 @@ private data class Source(val connection: CameraConnection, val quality: StreamQ
 
 /** Live video of one camera, with its state on top. */
 @Composable
-fun LiveVideo(camera: Camera, quality: StreamQuality, inList: Boolean, modifier: Modifier = Modifier) {
+fun LiveVideo(
+    camera: Camera,
+    quality: StreamQuality,
+    inList: Boolean,
+    modifier: Modifier = Modifier,
+    hasSound: Boolean = false,
+) {
     val connection = (LocalContext.current.applicationContext as LocalApp).connections.of(camera)
     var state by remember { mutableStateOf<VideoState>(VideoState.Note(R.string.connecting)) }
     var ratio by remember { mutableFloatStateOf(16f / 9) }
     var attempt by remember { mutableIntStateOf(0) }
     val source by rememberUpdatedState(Source(connection, quality, attempt))
+    val sound by rememberUpdatedState(hasSound)
 
     VideoSurface(state, ratio, inList, onRetry = { attempt++ }, modifier) { output ->
         var lastAttempt = source.attempt
         snapshotFlow { source }.collectLatest { current ->
             if (current.attempt != lastAttempt) current.connection.allowLogin()
             lastAttempt = current.attempt
-            playLive(current.connection, current.quality, output, onRatio = { ratio = it }, onState = { state = it })
+            playLive(current.connection, current.quality, output, hasSound = { sound }, onRatio = { ratio = it }, onState = { state = it })
         }
     }
 }
@@ -55,6 +62,7 @@ private suspend fun playLive(
     connection: CameraConnection,
     quality: StreamQuality,
     output: VideoOutput,
+    hasSound: () -> Boolean,
     onRatio: (Float) -> Unit,
     onState: (VideoState) -> Unit,
 ) = withContext(Dispatchers.Default) {
@@ -70,6 +78,7 @@ private suspend fun playLive(
                     onState(VideoState.Showing)
                 }
             }
+            val audio = AudioOutput(hasSound)
             try {
                 val queue = LiveQueue()
                 coroutineScope {
@@ -86,11 +95,22 @@ private suspend fun playLive(
                         }
                     }
                     connection.use { client ->
-                        client.live(quality).toMp4Samples().collect { if (it !is Mp4Event.Audio) queue.add(it) }
+                        client.live(quality).toMp4Samples().collect {
+                            // The sound does not wait in the queue of the video.
+                            when (it) {
+                                is Mp4Event.Audio -> audio.feed(it)
+                                is Mp4Event.Header -> {
+                                    audio.start(it.audio)
+                                    queue.add(it)
+                                }
+                                is Mp4Event.Video -> queue.add(it)
+                            }
+                        }
                     }
                     decoding.cancel()
                 }
             } finally {
+                audio.release()
                 decoder.release()
             }
             VideoState.Failed(R.string.error_unreachable, retries = true)

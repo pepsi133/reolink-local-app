@@ -133,6 +133,6 @@ The doorbell was tested with the app only (share link, live view, day list, play
 ## Still open
 
 - Ranges with more than 10 minutes of video.
-- Zoom and focus. Not tested, because it moves the lens of a camera in use.
+- Zoom and focus on this model. Commands 294 and 295 are tested on an RLC-811A (see `bc-client/README.md`).
 - Cameras that use playback by time (V2), and the doorbell.
 - Behavior with the internet blocked.

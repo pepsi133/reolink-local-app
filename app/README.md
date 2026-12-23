@@ -17,13 +17,15 @@ network code. It connects only to the camera addresses that the user enters, and
 - Single view with the qualities Clear, Balanced and Fluent.
 - Playback of the SD card: calendar of the days with recordings, list of the day, timeline, seek, pause, jumps of 10 s,
   in Clear and Fluent. The player continues with the next recording until the end of the day.
+- Sound of the camera in the single view and in the playback, on the phone. It is off until the user turns it on.
+- Zoom and focus in the single view, for a camera with a motorized lens.
 - Download of a recording or a time range as MP4 to `Movies/Local Cameras`, in Clear and Fluent. The screen stays
   on during a download. The download also continues in the background. The notification shows the progress and has a cancel button.
 - After a network error, the app connects again. After a refused password it waits for the user, because the camera
   counts failed logins.
 - In the background, the app closes its sessions after 5 seconds.
 
-Not done yet: audio in the player, zoom and focus.
+Not done yet: sound of cameras that send ADPCM and not AAC, sound in the grid.
 
 ## Build
 
@@ -53,4 +55,8 @@ You need a JDK 21 and an Android SDK with platform 37.2. Put the SDK path in `lo
   counts failed logins. The app never tries a list of logins on a camera.
 - A camera keeps a copy of the login that added it. A later change of a saved login does not change the cameras.
 - `-PidSuffix=.dev` builds a second copy of the app that installs next to the normal one, for tests with an empty list.
+- `AudioPlayer` decodes and plays the sound on its own thread, so a slow sound output never delays the video. Live
+  sound plays when it arrives. Playback sound follows `PlaybackClock`, the same clock as the picture.
+- The lens moves when the user lets go of a slider. After a zoom move, the camera focuses by itself for about 8 s, so
+  `LensControls` reads the positions again during that time.
 - `targetSdk` is 36. Target 37 needs a new runtime permission for the local network.

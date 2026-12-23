@@ -169,6 +169,11 @@ private fun Controls(playback: Playback, time: LocalDateTime?, onDownload: () ->
                 label = { Text(stringResource(item.label)) },
             )
         }
+        FilterChip(
+            playback.hasSound,
+            onClick = { playback.hasSound = !playback.hasSound },
+            label = { Text(stringResource(R.string.sound)) },
+        )
         Spacer(Modifier.weight(1f))
         TextButton(onDownload, enabled = isReady) { Text(stringResource(R.string.download)) }
     }

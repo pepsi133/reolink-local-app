@@ -66,6 +66,9 @@
     <string name="quality_main">Clear</string>
     <string name="quality_extern">Balanced</string>
     <string name="quality_sub">Fluent</string>
+    <string name="sound">Sound</string>
+    <string name="zoom">Zoom</string>
+    <string name="focus">Focus</string>
     <string name="recordings">Recordings</string>
     <string name="loading_recordings">Loading recordings…</string>
     <string name="no_recordings">No recordings on this day.</string>

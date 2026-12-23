@@ -53,6 +53,9 @@ class Playback(private val connection: CameraConnection) {
     var ratio by mutableFloatStateOf(16f / 9)
         private set
 
+    /** The sound of the recording, on the phone. */
+    var hasSound by mutableStateOf(false)
+
     /** True after the last recording of the day. */
     private var isAtEnd by mutableStateOf(false)
     val plays: Boolean get() = request.plays && !isAtEnd
@@ -239,6 +242,7 @@ class Playback(private val connection: CameraConnection) {
             }
             moveTo(clock.timeOf(micros), serial)
         }
+        val audio = AudioOutput(isOn = { hasSound }, clock::soundAt)
         // The camera starts at the nearest key frame. Ask for an earlier time, so that this frame is not too late.
         // Close to the end it sends no key frame at all.
         val lead = if (quality == StreamQuality.MAIN) 1L else 2L
@@ -253,16 +257,18 @@ class Playback(private val connection: CameraConnection) {
                         started = true
                         event.video.ratio?.let { ratio = it }
                         decoder.start(event.video)
+                        audio.start(event.audio)
                     }
                     is Mp4Event.Video -> {
                         clock.onFrame(event.timeMicros, event.cameraClock)
                         decoder.feed(event)
                     }
-                    is Mp4Event.Audio -> Unit
+                    is Mp4Event.Audio -> audio.feed(event)
                 }
             }
             if (started) decoder.finish()
         } finally {
+            audio.release()
             decoder.release()
         }
     }
