@@ -17,6 +17,46 @@ fun List<Recording>.jump(time: LocalDateTime, seconds: Long): LocalDateTime {
     return maxOf(before.start, before.end.plusSeconds(seconds))
 }
 
+data class TimeRange(val start: LocalDateTime, val end: LocalDateTime) {
+    val seconds: Long get() = Duration.between(start, end).seconds
+
+    /** Null if the two ranges have no common time. */
+    fun overlap(other: TimeRange): TimeRange? =
+        TimeRange(maxOf(start, other.start), minOf(end, other.end)).takeIf { it.start < it.end }
+}
+
+val Recording.range: TimeRange get() = TimeRange(start, end)
+
+/** The range with a new start. If the old end is not after it, the range goes to the end of the recording. */
+fun List<Recording>.withStart(range: TimeRange, start: LocalDateTime): TimeRange {
+    if (range.end > start) return range.copy(start = start)
+    val recording = indexFrom(start)?.let { this[it] } ?: return range
+    return TimeRange(maxOf(start, recording.start), recording.end)
+}
+
+/** The range with a new end. If the old start is not before it, the range begins with the recording. */
+fun List<Recording>.withEnd(range: TimeRange, end: LocalDateTime): TimeRange {
+    if (range.start < end) return range.copy(end = end)
+    val recording = lastOrNull { it.start < end } ?: return range
+    return TimeRange(recording.start, minOf(end, recording.end))
+}
+
+/** The recorded video in a range. */
+class RangeContent(val seconds: Long, val estimatedBytes: Long, /** From the first to the last video. */ val span: TimeRange?)
+
+fun List<Recording>.contentOf(range: TimeRange): RangeContent {
+    var seconds = 0L
+    var bytes = 0.0
+    var span: TimeRange? = null
+    for (recording in this) {
+        val part = recording.range.overlap(range) ?: continue
+        seconds += part.seconds
+        bytes += recording.sizeBytes.toDouble() * part.seconds / recording.range.seconds
+        span = TimeRange(span?.start ?: part.start, maxOf(span?.end ?: part.end, part.end))
+    }
+    return RangeContent(seconds, bytes.toLong(), span)
+}
+
 /**
  * Tells when to show each frame of one playback, and which camera time it has.
  *

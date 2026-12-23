@@ -171,7 +171,7 @@ class BcClientTest {
             val frame = MediaBytes.video(key = true, micros = 1, data = keyFrame)
             media(frame.copyOf(4000), encrypted = 1024)
             continuation(frame.copyOfRange(4000, 4500))
-            continuation(frame.copyOfRange(4500, frame.size))
+            checkedContinuation(frame.copyOfRange(4500, frame.size))
         }
         camera.on(Command.LIVE_STOP) { status(200) }
         session { client ->

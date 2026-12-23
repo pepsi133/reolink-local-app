@@ -12,6 +12,22 @@ import org.reolinklocal.bc.VideoCodec
 import org.reolinklocal.bc.VideoFormat
 import java.nio.ByteBuffer
 
+/** The format for a decoder or an MP4 file. */
+fun VideoFormat.toMediaFormat(): MediaFormat {
+    val mime = when (codec) {
+        VideoCodec.H264 -> MediaFormat.MIMETYPE_VIDEO_AVC
+        VideoCodec.H265 -> MediaFormat.MIMETYPE_VIDEO_HEVC
+    }
+    return MediaFormat.createVideoFormat(mime, width, height).also { media ->
+        // Android wants all H.265 parameter sets in one buffer, but one buffer each for H.264.
+        if (codec == VideoCodec.H265) {
+            media.setByteBuffer("csd-0", ByteBuffer.wrap(parameterSets.reduce(ByteArray::plus)))
+        } else {
+            parameterSets.forEachIndexed { index, set -> media.setByteBuffer("csd-$index", ByteBuffer.wrap(set)) }
+        }
+    }
+}
+
 /**
  * Decodes video to a surface.
  *
@@ -38,22 +54,12 @@ class VideoDecoder(
     fun start(format: VideoFormat) {
         if (released) return
         stopCodec()
-        val mime = when (format.codec) {
-            VideoCodec.H264 -> MediaFormat.MIMETYPE_VIDEO_AVC
-            VideoCodec.H265 -> MediaFormat.MIMETYPE_VIDEO_HEVC
-        }
-        val media = MediaFormat.createVideoFormat(mime, format.width, format.height)
-        // Android wants all H.265 parameter sets in one buffer, but one buffer each for H.264.
-        if (format.codec == VideoCodec.H265) {
-            media.setByteBuffer("csd-0", ByteBuffer.wrap(format.parameterSets.reduce(ByteArray::plus)))
-        } else {
-            format.parameterSets.forEachIndexed { index, set -> media.setByteBuffer("csd-$index", ByteBuffer.wrap(set)) }
-        }
+        val media = format.toMediaFormat()
         media.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, maxOf(format.width * format.height / 2, MIN_INPUT_SIZE))
         media.setInteger(MediaFormat.KEY_PRIORITY, 0)
 
         val ready = Channel<Int>(Channel.UNLIMITED)
-        val created = MediaCodec.createDecoderByType(mime)
+        val created = MediaCodec.createDecoderByType(checkNotNull(media.getString(MediaFormat.KEY_MIME)))
         codec = created
         inputs = ready
         val end = CompletableDeferred<Unit>()

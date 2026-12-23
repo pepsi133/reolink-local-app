@@ -6,7 +6,7 @@ All 14,120 messages were parsed with no gap. Raw packets stay outside the reposi
 
 The items under "Findings from our own client" come from tests of `bc-client` against the same camera on 2026-12-23.
 
-Everything here is **measured on this one model and firmware**. Other models can differ.
+Everything here is **measured on this one model and firmware**, except the section "Other models".
 
 ## Session
 
@@ -43,7 +43,8 @@ Everything here is **measured on this one model and firmware**. Other models can
 - The value depends on the frame type, and it is the same in live view, playback and download:
   I-frame (`00dc`) 1024 bytes, P-frame (`01dc`) 32 bytes, audio (`05wb`) mostly 528 bytes.
 - A large frame continues in more messages. These have **no extension at all** and are plain. Nothing in them says
-  that they are media, so the client must remember that the stream already started.
+  that they are media, so the client must remember that the stream already started. Newer models add an extension
+  (see "Other models").
 - Read `encryptLen` from each message. Do not hard-code a value. Compare the element name without case.
 
 ## Recordings
@@ -94,12 +95,29 @@ Everything here is **measured on this one model and firmware**. Other models can
   must decide what to do with it.
 - A sub stream download announced more bytes than the video and audio data that arrived. Do not expect an exact match
   for the progress display.
-- **The speed of main stream downloads is not known yet.** Three ranges of 31 s (32.9 MB each) took 24 s each, but
-  there was maintenance work on the test network at that time, and about 19% of the TCP segments arrived out of order.
-  Do not use these numbers as a limit of the camera. The client was not the slow part: its receive queue was empty in
-  360 of 369 samples.
+- **Main stream downloads are much faster than real time.** The app saved 57 MB in 8 s on a phone. An earlier test from
+  a PC took 24 s for 33 MB, but the network path of that PC was slow.
+- **4K frames contain start codes of 3 bytes** between their slices. The MP4 writer of Android always removes 4 bytes,
+  so each slice except the last one lost its last byte. Make these start codes longer before you write the frame.
 - **The MP4 samples of `bc-client` match the MP4 of the official app** for the captured download: the same 1817 video
   and 1892 audio frames, and identical audio times. The video times differ by 0 to 55 ms.
+
+## Other models
+
+`LiveCameraTest` passed on 2026-12-23 against two more models: login, live view in three qualities, calendar, file
+list, playback, seek and download.
+
+| Model | Clear | Balanced | Fluent |
+|---|---|---|---|
+| RLC-811A | 3840x2160 H.265 | 896x512 H.264 | 640x360 H.264 |
+| Duo 3 PoE | 7680x2160 H.265 | 2560x720 H.264 | 1536x432 H.264 |
+
+- **On the Duo 3, each part of a large frame has an extension**, but without `binaryData` and `encryptLen`. It has
+  `checkPos` and `checkValue`. The value is the first 4 payload bytes as a little-endian number. The payload is plain.
+  A client that sees such a message as XML fails.
+- The number of recordings of one day can differ by one between the two qualities (RLC-811A). Pair them by their start time.
+- A range of one hour with 9 minutes of recordings (407 MB) came in about 60 s from the Duo 3.
+- A phone with a Snapdragon 845 has no hardware decoder for 7680 pixels. Its software decoder is slower than the camera.
 
 ## Network behavior
 
@@ -110,8 +128,7 @@ Everything here is **measured on this one model and firmware**. Other models can
 
 ## Still open
 
-- Ranges much longer than two minutes.
-- The speed of main stream downloads. Measure it again on a stable network.
+- Ranges with more than 10 minutes of video.
 - Zoom and focus. Not tested, because it moves the lens of a camera in use.
 - Cameras that use playback by time (V2), and the doorbell.
 - Behavior with the internet blocked.

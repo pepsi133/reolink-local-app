@@ -6,6 +6,7 @@ class LocalApp : Application() {
     lateinit var store: CameraStore
         private set
     val connections = CameraConnections()
+    val downloads by lazy { Downloads(this, connections) }
 
     override fun onCreate() {
         super.onCreate()

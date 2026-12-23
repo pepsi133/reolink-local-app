@@ -13,9 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.reolinklocal.bc.BcException
 import org.reolinklocal.bc.Mp4Event
@@ -69,17 +71,24 @@ private suspend fun playLive(
                 }
             }
             try {
-                connection.use { client ->
-                    client.live(quality).toMp4Samples().collect { event ->
-                        when (event) {
-                            is Mp4Event.Header -> {
-                                event.video.ratio?.let(onRatio)
-                                decoder.start(event.video)
+                val queue = LiveQueue()
+                coroutineScope {
+                    val decoding = launch {
+                        while (true) {
+                            when (val event = queue.next()) {
+                                is Mp4Event.Header -> {
+                                    event.video.ratio?.let(onRatio)
+                                    decoder.start(event.video)
+                                }
+                                is Mp4Event.Video -> decoder.feed(event)
+                                is Mp4Event.Audio -> Unit
                             }
-                            is Mp4Event.Video -> decoder.feed(event)
-                            is Mp4Event.Audio -> Unit
                         }
                     }
+                    connection.use { client ->
+                        client.live(quality).toMp4Samples().collect { if (it !is Mp4Event.Audio) queue.add(it) }
+                    }
+                    decoding.cancel()
                 }
             } finally {
                 decoder.release()

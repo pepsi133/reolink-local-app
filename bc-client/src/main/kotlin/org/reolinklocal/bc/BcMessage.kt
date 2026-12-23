@@ -20,7 +20,8 @@ internal class BcMessage(
     companion object {
         /**
          * @param continuesMedia true after the first media message of a stream. The camera splits a large
-         * frame into several messages, and only the first one has an extension. The others are plain.
+         * frame into several messages. The later ones are plain. They have no extension, or on newer models an
+         * extension without `binaryData`.
          */
         fun decode(frame: BcFrame, sessionCipher: BcCipher, continuesMedia: Boolean = false): BcMessage {
             if (continuesMedia && frame.extension.isEmpty() && frame.payload.isNotEmpty()) {
@@ -31,7 +32,8 @@ internal class BcMessage(
             val extension = if (frame.extension.isEmpty()) null else {
                 XmlNode.parse(decryptXml(frame.extension, cipher, frame.number))
             }
-            val isMedia = extension?.int("binaryData") == 1
+            val isMedia = extension != null && frame.payload.isNotEmpty() &&
+                (continuesMedia || extension.int("binaryData") == 1)
             val payload = when {
                 frame.payload.isEmpty() -> frame.payload
                 isMedia -> decryptMedia(frame.payload, extension, cipher, frame.number)

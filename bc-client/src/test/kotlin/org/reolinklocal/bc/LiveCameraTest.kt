@@ -140,11 +140,12 @@ class LiveCameraTest {
                 val sub = client.recordings(day, StreamQuality.SUB)
                 val main = client.recordings(day, StreamQuality.MAIN)
                 println("recordings of the last full day: ${sub.size} sub, ${main.size} main")
-                assertEquals(sub.size, main.size)
-                // The two files of one event do not start at the same second.
-                val offset = sub.zip(main).maxOf { (s, m) -> Duration.between(s.start, m.start).abs().seconds }
-                println("largest start difference between sub and main: $offset s")
-                assertTrue(offset <= 10)
+                // A camera can have one file more in one of the qualities, and the two files of one event do not
+                // start at the same second.
+                fun mainOf(file: Recording) = main.minBy { Duration.between(file.start, it.start).abs() }
+                val offsets = sub.map { Duration.between(it.start, mainOf(it).start).abs().seconds }
+                println("largest start difference between sub and main: ${offsets.max()} s")
+                assertTrue(offsets.count { it > 10 } <= 1)
 
                 val short = sub.minBy { Duration.between(it.start, it.end) }
                 println("shortest recording: ${Duration.between(short.start, short.end).seconds} s")
@@ -153,7 +154,7 @@ class LiveCameraTest {
                 val seek = watch("play-from-half", 90, client.play(short, short.start.plus(half)))
                 assertTrue(seek.videoSeconds < whole.videoSeconds, "the seek had no effect")
 
-                val shortMain = main[sub.indexOf(short)]
+                val shortMain = mainOf(short)
                 val mainPlay = watch("play-MAIN", 90, client.play(shortMain))
                 assertTrue(mainPlay.width > whole.width, "main playback sent the sub stream")
 
@@ -161,7 +162,7 @@ class LiveCameraTest {
                 val length = Duration.between(long.start, long.end).seconds
                 println("longest recording: $length s")
                 client.save("download-SUB-long", long.start, minOf(length, 300), StreamQuality.SUB)
-                val saved = client.save("download-MAIN-10s", main[sub.indexOf(long)].start, 10, StreamQuality.MAIN)
+                val saved = client.save("download-MAIN-10s", mainOf(long).start, 10, StreamQuality.MAIN)
                 assertTrue(saved.width > whole.width, "main download sent the sub stream")
 
                 // A range over two recordings and the gap between them.

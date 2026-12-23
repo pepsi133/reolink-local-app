@@ -56,6 +56,7 @@ fun Timeline(
     day: LocalDate,
     recordings: List<Recording>,
     position: LocalDateTime?,
+    selection: TimeRange?,
     onDrag: (LocalDateTime?) -> Unit,
     onSeek: (LocalDateTime) -> Unit,
     modifier: Modifier = Modifier,
@@ -127,6 +128,11 @@ fun Timeline(
             if (to < 0 || from > size.width) continue
             // Short recordings stay visible when the scale is small.
             drawRect(colors.primary, Offset(from, barTop), Size(maxOf(to - from, 1.dp.toPx()), size.height - barTop))
+        }
+        if (selection != null) {
+            val from = x(selection.start.secondsOf(day))
+            val width = maxOf(x(selection.end.secondsOf(day)) - from, 2.dp.toPx())
+            drawRect(colors.tertiary.copy(alpha = 0.6f), Offset(from, barTop), Size(width, size.height - barTop))
         }
 
         val step = labelStep(perPixel, 56.dp.toPx())

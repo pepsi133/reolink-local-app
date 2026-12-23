@@ -5,9 +5,10 @@ Status on 2026-12-23. Read this file first in a new session, then `docs/requirem
 ## Where the project is
 
 - The first code exists: `bc-client/`, a Kotlin client for port 9000 with tests. Login, live view, calendar, file
-  list, playback and download work against a real RLC-822A.
-- The Android app in `app/` has the camera list, the live grid, the single view with three qualities, and playback
-  (calendar, day list, timeline, seek). It was tested on one phone (Android 11) with one camera.
+  list, playback and download work against a real RLC-822A, RLC-811A and Duo 3 PoE.
+- The Android app in `app/` has the camera list, the live grid, the single view with three qualities, playback
+  (calendar, day list, timeline, seek), and the MP4 download of a time range. It was tested on one phone (Android 11)
+  with three cameras.
 - Static reverse engineering of the official Reolink Android app
   (4.65.4.20261130) is done. The first test against a real camera (RLC-822A) is done too: login, live view,
   calendar, file list, playback, seek and download were captured and decrypted. See
@@ -76,7 +77,6 @@ Status on 2026-12-23. Read this file first in a new session, then `docs/requirem
    they and the app try to reach. Give the cameras a local NTP server first, because recordings and
    the timeline depend on the camera clock. One camera in the screen recording showed a
    clock that did not match the others. Then check that local login on TCP 9000 still works.
-3. **App**: the next parts are download, then audio.
-4. **MP4 output** for downloads: `toMp4Samples` in `bc-client` prepares the samples and cuts out the gaps. The Android
-   part, which passes them to `MediaMuxer`, is still to do.
-5. **More models**: run `LiveCameraTest` against the other cameras of the owner.
+3. **App**: the next parts are audio, then zoom and focus. Test the download on Android 9 and on Android 13 or later,
+   because these versions ask for a permission first.
+4. **More models**: run `LiveCameraTest` against the other cameras of the owner.

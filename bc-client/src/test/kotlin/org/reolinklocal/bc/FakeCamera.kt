@@ -36,6 +36,12 @@ internal class FakeCamera(
         /** The rest of a large frame. The real camera sends it without an extension. */
         fun continuation(data: ByteArray) = send(200, ByteArray(0), data)
 
+        /** The same for newer models, which add an extension that does not mark the data as media. */
+        fun checkedContinuation(data: ByteArray) {
+            val extension = XmlWriter.document { node("Extension", "1.1") { leaf("checkPos", 0); leaf("checkValue", 1) } }
+            send(200, cipher.encrypt(extension, request.number), data)
+        }
+
         fun push(command: Int) = write(BcFrame(command, 0, 200, ByteArray(0), cipher.encrypt("<?xml?>x".toByteArray(), 0)))
 
         fun hangUp() = socket.close()

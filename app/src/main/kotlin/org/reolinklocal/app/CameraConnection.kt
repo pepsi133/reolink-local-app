@@ -25,6 +25,9 @@ class CameraConnections {
         connections[camera.id]?.takeIf { it.camera === camera }?.let { return it }
         return CameraConnection(camera, scope).also { connections[camera.id] = it }
     }
+
+    /** A connection that no screen uses. A playback on the same connection would slow down a download. */
+    fun separate(camera: Camera) = CameraConnection(camera, scope)
 }
 
 class CameraConnection(val camera: Camera, private val scope: CoroutineScope) {

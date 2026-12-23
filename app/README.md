@@ -10,11 +10,13 @@ The Android app (Kotlin, Compose, minSdk 28). It uses `bc-client` for all camera
 - Single view with the qualities Clear, Balanced and Fluent.
 - Playback of the SD card: calendar of the days with recordings, list of the day, timeline, seek, pause, jumps of 10 s,
   in Clear and Fluent. The player continues with the next recording until the end of the day.
+- Download of a recording or a time range as MP4 to `Movies/Local Cameras`, in Clear and Fluent. It continues in the
+  background and with the screen off. The notification shows the progress and has a cancel button.
 - After a network error, the app connects again. After a refused password it waits for the user, because the camera
   counts failed logins.
 - In the background, the app closes its sessions after 5 seconds.
 
-Not done yet: audio, download, zoom and focus, search for cameras on the LAN.
+Not done yet: audio in the player, zoom and focus, search for cameras on the LAN.
 
 ## Build
 
@@ -32,4 +34,8 @@ You need a JDK 21 and an Android SDK with platform 37.2. Put the SDK path in `lo
 - A running playback delays all other replies of the camera, because they use the same connection. So `Playback` stops
   the video before it asks for anything else. A pause also stops the stream, and "Play" starts it at the same time.
 - The camera starts a playback at a key frame near the wanted time. `PlaybackClock` hides the frames before that time.
+- A download uses its own connection, because a playback on the same one would slow it down.
+- The MP4 writer of Android expects start codes of 4 bytes. `withLongStartCodes` corrects the frames first.
+- `LiveQueue` drops old live frames if the phone decodes slower than the camera sends. Without it, the picture of a
+  7680x2160 camera was 12 s late after one minute on an old phone. With it, the delay stays at about 2 s.
 - `targetSdk` is 36. Target 37 needs a new runtime permission for the local network.

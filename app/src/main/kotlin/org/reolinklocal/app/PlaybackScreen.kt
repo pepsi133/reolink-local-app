@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -48,15 +49,17 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-private val CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss")
 private const val JUMP_SECONDS = 10L
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlaybackScreen(camera: Camera, onBack: () -> Unit) {
-    val connection = (LocalContext.current.applicationContext as LocalApp).connections.of(camera)
+    val app = LocalContext.current.applicationContext as LocalApp
+    val connection = app.connections.of(camera)
     val playback = remember(connection) { Playback(connection) }
     var dragTime by remember { mutableStateOf<LocalDateTime?>(null) }
+    /** Not null while the user selects a range for a download. */
+    var range by remember(playback.day) { mutableStateOf<TimeRange?>(null) }
     var showsCalendar by remember { mutableStateOf(false) }
     val day = playback.day
     KeepScreenOn(playback.plays && playback.state is VideoState.Showing)
@@ -81,18 +84,26 @@ fun PlaybackScreen(camera: Camera, onBack: () -> Unit) {
             },
             panel = {
                 Column {
-                    Controls(playback, dragTime ?: playback.position)
+                    Controls(playback, dragTime ?: playback.position, onDownload = {
+                        range = playback.position?.let { time ->
+                            playback.recordings?.run { indexFrom(time)?.let { this[it] } ?: lastOrNull() }?.range
+                        }
+                    })
                     if (day != null) {
                         Timeline(
                             day,
                             playback.recordings.orEmpty(),
                             playback.position,
+                            range,
                             onDrag = { dragTime = it },
                             onSeek = playback::seek,
                             Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 8.dp),
                         )
                     }
-                    Recordings(playback.recordings.orEmpty(), playback.position, onSelect = { playback.seek(it.start) })
+                    DownloadStatus(app.downloads)
+                    range?.let { selected ->
+                        DownloadPanel(camera, playback, app.downloads, selected, { range = it }, onClose = { range = null })
+                    } ?: Recordings(playback.recordings.orEmpty(), playback.position, onSelect = { playback.seek(it.start) })
                 }
             },
         )
@@ -131,7 +142,7 @@ private fun VideoAndPanel(modifier: Modifier, video: @Composable () -> Unit, pan
 }
 
 @Composable
-private fun Controls(playback: Playback, time: LocalDateTime?) {
+private fun Controls(playback: Playback, time: LocalDateTime?, onDownload: () -> Unit) {
     val isReady = playback.position != null
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp),
@@ -145,7 +156,11 @@ private fun Controls(playback: Playback, time: LocalDateTime?) {
         TextButton({ playback.jump(JUMP_SECONDS) }, enabled = isReady) { Text(stringResource(R.string.jump_forward)) }
         Text(time?.format(CLOCK) ?: "--:--:--", Modifier.padding(end = 8.dp), style = MaterialTheme.typography.titleMedium)
     }
-    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         // The cameras do not record the third quality.
         for (item in listOf(StreamQuality.MAIN, StreamQuality.SUB)) {
             FilterChip(
@@ -154,6 +169,8 @@ private fun Controls(playback: Playback, time: LocalDateTime?) {
                 label = { Text(stringResource(item.label)) },
             )
         }
+        Spacer(Modifier.weight(1f))
+        TextButton(onDownload, enabled = isReady) { Text(stringResource(R.string.download)) }
     }
 }
 

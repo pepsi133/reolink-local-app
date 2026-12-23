@@ -19,7 +19,7 @@ looked up in reolink_aio (MIT).
 | `toMp4Samples` | Turns a stream into samples for an MP4 writer: codec data, times that start at 0, raw AAC, gaps cut out |
 
 The streams are cold flows of `MediaRecord`: Annex B video frames with timestamps, and AAC or ADPCM audio. This
-module does not decode video and does not write MP4 files. The Android app must pass the samples to `MediaMuxer`.
+module does not decode video and does not write MP4 files. The Android app does both.
 
 ## Tests
 
@@ -39,6 +39,6 @@ Two more tests run only if you set these environment variables:
 
 ## Known limits
 
-- Tested with one model only (RLC-822A).
+- Tested with three models: RLC-822A, RLC-811A and Duo 3 PoE.
 - No zoom and focus control, no camera search on the LAN, and no playback by time (V2).
 - One playback and one download at a time in each session.

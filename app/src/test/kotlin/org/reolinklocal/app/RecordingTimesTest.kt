@@ -111,6 +111,32 @@ class RecordingTimesTest {
     }
 
     @Test
+    fun aRangeKeepsItsOtherEndIfPossible() {
+        val range = TimeRange(at(1), at(2))
+        assertEquals(TimeRange(at(1, 20), at(2)), list.withStart(range, at(1, 20)))
+        assertEquals(TimeRange(at(1), at(10, 30)), list.withEnd(range, at(10, 30)))
+        // The new start is after the old end, and the other way around.
+        assertEquals(TimeRange(at(10, 5), at(11)), list.withStart(range, at(10, 5)))
+        assertEquals(TimeRange(at(1), at(1, 30)), list.withEnd(TimeRange(at(10), at(11)), at(1, 30)))
+        assertEquals(range, list.withStart(range, at(30)))
+    }
+
+    @Test
+    fun aRangeCountsOnlyRecordedTime() {
+        val sized = list.map { Recording(0, it.id, it.name, it.quality, it.start, it.end, 6_000, it.triggers) }
+        val content = sized.contentOf(TimeRange(at(1, 30), at(15)))
+        assertEquals(90, content.seconds)
+        assertEquals(9_000, content.estimatedBytes)
+        assertEquals(TimeRange(at(1, 30), at(11)), content.span)
+        assertNull(sized.contentOf(TimeRange(at(3), at(4))).span)
+    }
+
+    @Test
+    fun fileNamesHaveNoSpecialCharacters() {
+        assertEquals("Front_door 1 2024-05-06 10-01-00", Downloads.fileName("Front/door 1", TimeRange(at(1), at(2))))
+    }
+
+    @Test
     fun timelineHelpers() {
         assertEquals(36_060f, at(1).secondsOf(day))
         assertEquals(0f, day.minusDays(1).atTime(23, 59).secondsOf(day))
