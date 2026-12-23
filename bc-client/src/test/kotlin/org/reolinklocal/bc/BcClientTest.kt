@@ -248,6 +248,28 @@ class BcClientTest {
     }
 
     @Test
+    fun switchesTheSpotlightOnAndOff() {
+        camera.on(Command.ABILITIES) { xml("Support") { node("item") { leaf("chnID", 0); leaf("ledCtrl", 38) } } }
+        camera.on(Command.SPOTLIGHT_STATE) { xml("FloodlightTask") { leaf("channel", 0); leaf("duration", 90) } }
+        camera.on(Command.SPOTLIGHT_SWITCH) { status(200) }
+        session { client ->
+            assertEquals(90, client.spotlight()?.secondsOn)
+            client.setSpotlight(true)
+            client.setSpotlight(false)
+        }
+        val switches = camera.requests.filter { it.command == Command.SPOTLIGHT_SWITCH }.map { it.xml!!.find("FloodlightManual")!! }
+        assertEquals(listOf(0 to 1, 0 to 0), switches.map { it.int("channelId") to it.int("status") })
+    }
+
+    @Test
+    fun aCameraWithoutAWhiteLightHasNoSpotlightAlsoIfItAnswersTheLightRequest() {
+        camera.on(Command.ABILITIES) { xml("Support") { node("item") { leaf("chnID", 0); leaf("ledCtrl", 64) } } }
+        camera.on(Command.SPOTLIGHT_STATE) { xml("FloodlightTask") { leaf("channel", 0); leaf("duration", 180) } }
+        session { client -> assertEquals(null, client.spotlight()) }
+        assertFalse(Command.SPOTLIGHT_STATE in camera.commands())
+    }
+
+    @Test
     fun playSeeksFirstAndAcceptsTheSequenceNumberInTheHeader() {
         var sequence = 0
         camera.on(Command.PLAY_SEEK) { request ->

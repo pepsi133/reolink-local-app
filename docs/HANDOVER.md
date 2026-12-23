@@ -52,6 +52,10 @@ Status on 2026-12-23. Read this file first in a new session, then `docs/requirem
 6. Zoom/focus: absolute position (`RemoteStartZoomFocus`, cmd 0 = zoom, 1 = focus, range from
    `GetZoomFocusInfo`), plus continuous PTZ moves. Measured on an RLC-811A: command 294 reads the positions (zoom
    0 to 28, focus 0 to 3253), command 295 moves to a position.
+   White light, measured on the same camera: command 288 (`FloodlightManual`, `status` 1 or 0) switches it, and
+   needs the channel in the extension (status 400 without it). The camera ignores `duration` in that request and
+   switches the light off after the `duration` of command 289 (180 s). A camera without a white light also answers
+   289 and accepts 288. Only `ledCtrl` in command 199 tells the difference (38 with a light, 64 without).
 7. The research report on BC encryption and login is confirmed by the binary.
 
 ## Recommended technical direction
@@ -80,6 +84,6 @@ Status on 2026-12-23. Read this file first in a new session, then `docs/requirem
    they and the app try to reach. Give the cameras a local NTP server first, because recordings and
    the timeline depend on the camera clock. One camera in the screen recording showed a
    clock that did not match the others. Then check that local login on TCP 9000 still works.
-3. **App**: sound and zoom/focus exist since 2026-12-23 (tested with an RLC-811A on Android 16). Open: a check by
+3. **App**: sound, zoom/focus and a switch for the white light exist since 2026-12-23 (tested with an RLC-811A on Android 16). Open: a check by
    ear of the sound and its timing, ADPCM sound, and a test of zoom and focus on other models.
 4. **More models**: run `LiveCameraTest` against the other cameras of the owner.

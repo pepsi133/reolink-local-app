@@ -139,6 +139,7 @@ class LiveCameraTest {
                     "status ${e.status}"
                 }
                 println("lens (ptzMode ${client.deviceInfo.ptzMode}): $lens")
+                println("spotlight: ${client.spotlight()?.let { "yes, on for ${it.secondsOn} s" } ?: "none"}")
                 for (quality in StreamQuality.entries) watch("live-$quality", 5, client.live(quality))
 
                 val days = client.recordingDays(YearMonth.now())

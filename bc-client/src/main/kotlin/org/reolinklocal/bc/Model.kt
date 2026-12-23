@@ -59,6 +59,9 @@ public class LensRange(public val min: Int, public val max: Int, public val posi
 /** A part is null if the camera does not report it. */
 public class LensState(public val zoom: LensRange?, public val focus: LensRange?)
 
+/** A white light that the client can switch. The camera switches it off by itself [secondsOn] after a switch-on. */
+public class Spotlight(public val secondsOn: Int)
+
 /** One recording on the SD card. The times are camera local time. */
 public class Recording(
     public val channel: Int,

@@ -6,7 +6,8 @@ tests run on a PC. The Android app will use it as a library.
 It is written from the documents in `docs/`, and from captures of cameras that the owner operates. It contains no
 code from the official app, neolink or reolinkapipy. One protocol fact (`supportSub` is 0 for the main stream) was
 looked up in reolink_aio (MIT). So was a second one: the request for the lens positions has no body, and its channel
-is in the extension.
+is in the extension. A third and fourth one: the request that switches the white light needs the same extension, and
+bits 1 and 2 of `ledCtrl` in the abilities tell that a camera has a white light.
 
 ## What it does
 
@@ -19,6 +20,7 @@ is in the extension.
 | `play` | Playback from any time in a recording |
 | `download` | All recorded video in a time range |
 | `lens`, `moveZoom`, `moveFocus` | Reads the zoom and focus positions of a motorized lens, and moves it to a position |
+| `spotlight`, `setSpotlight` | Tells if the camera has a white light, and switches it on or off by hand |
 | `toMp4Samples` | Turns a stream into samples for an MP4 writer: codec data, times that start at 0, raw AAC, gaps cut out |
 
 The streams are cold flows of `MediaRecord`: Annex B video frames with timestamps, and AAC or ADPCM audio. This
@@ -46,5 +48,7 @@ Two more tests run only if you set these environment variables:
 
 - Tested with four models: RLC-822A, RLC-811A, Duo 3 PoE and Video Doorbell PoE.
 - Zoom and focus are tested with one model (RLC-811A). After a zoom move, the camera focuses by itself for about 8 s.
+- The white light is tested with one model (RLC-811A). The client cannot read if the light is on, because the camera
+  reports that only in an event, and the client does not listen to events.
 - No camera search on the LAN (the app has one), and no playback by time (V2).
 - One playback and one download at a time in each session.

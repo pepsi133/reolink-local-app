@@ -213,8 +213,7 @@ public class BcClient private constructor(
      */
     public suspend fun lens(channel: Int = 0): LensState {
         // This request has no body. The channel is in the extension.
-        val extension = XmlWriter.document { node("Extension", "1.1") { leaf("channelId", channel) } }
-        val reply = connection.request(Command.LENS_STATE, extension = extension).requireOk()
+        val reply = connection.request(Command.LENS_STATE, extension = channelExtension(channel)).requireOk()
         if (reply.payload.isEmpty()) return LensState(null, null)
         val xml = reply.xml()
         fun range(name: String): LensRange? {
@@ -240,6 +239,43 @@ public class BcClient private constructor(
         }
         connection.request(Command.LENS_MOVE, body).requireOk()
     }
+
+    /**
+     * The white light of the camera, or null if it has none. This only reads.
+     *
+     * The camera does not tell in a reply if the light is on now. It reports that only in an event.
+     */
+    public suspend fun spotlight(channel: Int = 0): Spotlight? {
+        // A camera without a white light also answers the requests for the light, and accepts a switch. Only this
+        // number tells the difference. Measured: 38 with a white light (RLC-811A), 64 without one.
+        val abilities = connection.request(Command.ABILITIES)
+        if (abilities.status != STATUS_OK || abilities.payload.isEmpty()) return null
+        val item = abilities.xml().find("Support")?.children("item")?.firstOrNull { it.int("chnID") == channel }
+        val lights = item?.int("ledCtrl") ?: return null
+        if (lights and WHITE_LIGHT_BITS != WHITE_LIGHT_BITS) return null
+        val reply = connection.request(Command.SPOTLIGHT_STATE, extension = channelExtension(channel))
+        if (reply.status != STATUS_OK || reply.payload.isEmpty()) return null
+        val task = reply.xml().find("FloodlightTask") ?: return null
+        return Spotlight(task.int("duration")?.takeIf { it > 0 } ?: SPOTLIGHT_SECONDS)
+    }
+
+    /**
+     * Switches the white light on or off by hand. This changes no stored setting of the camera.
+     *
+     * The camera switches the light off by itself after [Spotlight.secondsOn].
+     */
+    public suspend fun setSpotlight(on: Boolean, channel: Int = 0) {
+        val body = XmlWriter.body("FloodlightManual") {
+            leaf("channelId", channel)
+            leaf("status", if (on) 1 else 0)
+            leaf("duration", SPOTLIGHT_SECONDS)
+        }
+        // The camera refuses this request with status 400 if the extension is missing.
+        connection.request(Command.SPOTLIGHT_SWITCH, body, channelExtension(channel)).requireOk()
+    }
+
+    private fun channelExtension(channel: Int): ByteArray =
+        XmlWriter.document { node("Extension", "1.1") { leaf("channelId", channel) } }
 
     /** Logs out and closes the connection. Running flows fail with [BcDisconnectedException]. */
     public suspend fun close() {
@@ -288,6 +324,12 @@ public class BcClient private constructor(
         public const val DEFAULT_PORT: Int = 9000
 
         private const val MAX_PAGES = 500
+
+        /** Bits 1 and 2 of `ledCtrl`. Source of the meaning: reolink_aio (MIT). */
+        private const val WHITE_LIGHT_BITS = 0b110
+
+        /** The camera of the test (RLC-811A) ignores this value in a switch request, and uses its own setting. */
+        private const val SPOTLIGHT_SECONDS = 180
 
         /** A playback starts at a key frame, so it can be shorter than the recording by one key frame interval. */
         private val END_TOLERANCE: Duration = Duration.ofSeconds(5)

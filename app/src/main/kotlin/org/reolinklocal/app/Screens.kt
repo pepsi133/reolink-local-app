@@ -110,6 +110,7 @@ fun LiveScreen(camera: Camera, onPlayback: () -> Unit, onEdit: () -> Unit, onBac
                     FilterChip(item == quality, onClick = { quality = item }, label = { Text(stringResource(item.label)) })
                 }
                 FilterChip(hasSound, onClick = { hasSound = !hasSound }, label = { Text(stringResource(R.string.sound)) })
+                LightChip(camera)
             }
             LensControls(camera)
         }

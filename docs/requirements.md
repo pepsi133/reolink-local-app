@@ -24,6 +24,7 @@ Added on 2026-12-23:
 ## Priority 2
 
 4. Zoom and focus control on the cameras that support it.
+5. A switch for the white light of a camera that has one. Added on 2026-12-23.
 
 ## Deferred
 

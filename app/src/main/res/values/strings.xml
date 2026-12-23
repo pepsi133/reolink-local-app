@@ -67,6 +67,7 @@
     <string name="quality_extern">Balanced</string>
     <string name="quality_sub">Fluent</string>
     <string name="sound">Sound</string>
+    <string name="light">Light</string>
     <string name="zoom">Zoom</string>
     <string name="focus">Focus</string>
     <string name="recordings">Recordings</string>
