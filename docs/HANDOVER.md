@@ -61,8 +61,10 @@ Status on 2026-12-23. Read this file first in a new session, then `docs/requirem
    the extension) opens the talk with status 200. Command 202 with message number 0, an extension with
    `binaryData` 1 and the channel, and a plain 528-byte `01wb` record carries the sound. The camera answered each of
    16 silent records with status 200. Command 11 closes the talk. A camera without a speaker gave the same answer
-   to command 10, so that answer does not tell if a camera can speak. `audioVersion` in command 199 was 31 on the
-   camera with a speaker and 0 on the other one. The app has no talk function.
+   to command 10, so that answer does not tell if a camera can speak. Command 199 tells the difference: the device fields `audioTalk`,
+   `audioAlarm` and `audioCfg` were 1 on the RLC-811A and on a Duo 3 PoE, and 0 on a camera without a speaker
+   (`audioVersion` of the channel: 31, 31 and 0). The Duo 3 PoE also offers the mode `mixAudioStream`, and its
+   `ledCtrl` is 38, the same as on the RLC-811A. The app has no talk function.
 7. The research report on BC encryption and login is confirmed by the binary.
 
 ## Recommended technical direction
