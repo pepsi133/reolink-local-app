@@ -70,8 +70,8 @@ Status on 2026-12-23. Read this file first in a new session, then `docs/requirem
    (`audioVersion` of the channel: 31, 31 and 0). The Duo 3 PoE also offers the mode `mixAudioStream`, and its
    `ledCtrl` is 38, the same as on the RLC-811A. The app has a talk
    function since 2026-12-23. Bytes 8 to 11 of a talk record are `00 01 02 00` (source: the protocol notes of
-   nvrview). The owner heard test beeps (500 Hz) from a Duo 3 PoE on 2026-12-24, and saw the white light of
-   that camera go on. Open: speech through the phone microphone, the sound quality and the delay.
+   nvrview). The owner heard test beeps (500 Hz) from a Duo 3 PoE and from the RLC-811A on 2026-12-24,
+   and saw the white light of both cameras go on. Open: speech through the phone microphone, the sound quality and the delay.
 7. The research report on BC encryption and login is confirmed by the binary.
 
 ## Recommended technical direction
