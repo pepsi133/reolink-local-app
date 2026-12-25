@@ -91,6 +91,13 @@ Status on 2026-12-23. Read this file first in a new session, then `docs/requirem
    `up`, `down`) starts a turn, and `command` `stop` without `speed` stops it. Command 190 without a body lists the
    saved positions (an empty `presetList` here). Command 433 (position) gets status 400. Source of the body and of
    the speed range 1 to 64: reolink_aio (MIT).
+   Saved positions, measured on the same camera: command 19 with `presetList/preset` of `id`, `command` and
+   `name`. `setPos` saves the present position, `toPos` goes to it (also without `name`), `delPos` deletes it. Each
+   answer is empty with status 200, and 190 then shows the change. The body of `setPos` and `delPos` was a guess
+   that the camera accepted. The id 1 was accepted. Other ids are not tested.
+   Open on this camera: after its first recording of a new day, commands 13, 5 and 143 got status 400 for the
+   recordings of earlier days, which commands 14 and 15 still listed. A pause of 0.55 s after the seek, an open file
+   search, and another order of the days did not change that.
 7. The research report on BC encryption and login is confirmed by the binary.
 
 ## Recommended technical direction

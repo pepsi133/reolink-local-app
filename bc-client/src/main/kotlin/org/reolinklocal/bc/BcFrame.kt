@@ -20,6 +20,7 @@ internal object Command {
     const val FILE_SEARCH_NEXT = 15
     const val FILE_SEARCH_CLOSE = 16
     const val PTZ_MOVE = 18
+    const val PTZ_PRESET = 19
     const val ALARM_STATE = 33
     const val KEEPALIVE = 93
     const val STORAGE = 102

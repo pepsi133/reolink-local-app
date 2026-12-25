@@ -83,6 +83,11 @@
     <string name="turn_left">Turn left</string>
     <string name="turn_right">Turn right</string>
     <string name="turn_failed">The camera did not answer the turn command</string>
+    <string name="position_save">Save this position</string>
+    <string name="position_name">Name of the position</string>
+    <string name="position_delete">Delete the position %1$s</string>
+    <string name="position_delete_text">The camera forgets this position. The camera does not move.</string>
+    <string name="position_failed">The command for the position failed</string>
     <string name="talk">Hold to talk</string>
     <string name="talking">Talking</string>
     <string name="talk_ends">Sending the end</string>

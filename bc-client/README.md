@@ -24,7 +24,8 @@ bits 1 and 2 of `ledCtrl` in the abilities tell that a camera has a white light.
 | `download` | All recorded video in a time range |
 | `lens`, `moveZoom`, `moveFocus` | Reads the zoom and focus positions of a motorized lens, and moves it to a position |
 | `alarms` | What the camera detects now (motion, person, vehicle, animal, visitor), as a flow of state changes |
-| `turn`, `stopTurn`, `presets` | Turns a camera with a pan and tilt motor until the stop, and lists its saved positions |
+| `turn`, `stopTurn` | Turns a camera with a pan and tilt motor until the stop |
+| `presets`, `goTo`, `savePreset`, `deletePreset` | Lists the positions that are saved in the camera, turns the camera to one, saves the present position, and deletes one |
 | `canTalk`, `talk` | Tells if the camera has a speaker for talk, and plays 16 kHz sound on it (sent as IMA ADPCM) |
 | `spotlight`, `setSpotlight` | Tells if the camera has a white light, and switches it on or off by hand |
 | `toMp4Samples` | Turns a stream into samples for an MP4 writer: codec data, times that start at 0, raw AAC, gaps cut out |
@@ -53,9 +54,13 @@ Two more tests run only if you set these environment variables:
 ## Known limits
 
 - Tested with six models: RLC-822A, RLC-811A, RLC-510A, E1 Pro, Duo 3 PoE and Video Doorbell PoE.
-- Pan and tilt are tested with one model (E1 Pro), with short moves only. The camera turns until it gets the stop, so a
-  caller must always send `stopTurn`. That model does not tell its position, and the steps of equal short moves had
-  different sizes. A move to a saved position is not built.
+- Pan and tilt and the saved positions are tested with one model (E1 Pro). The camera turns until it gets the stop, so
+  a caller must always send `stopTurn`. That model does not tell its position. Its pan drive has play: the first step
+  after a change of direction is shorter, and the camera reaches a saved position exactly only from the side from
+  which it came when the position was saved. From the other side it stopped about 8 % of the picture width away.
+- On the E1 Pro, after the camera made its first recording of a new day, it refused the play and the download of the
+  recordings of earlier days (status 400), which it still listed. Some hours before, the same recordings played. The
+  cause is not known.
 - Zoom and focus are tested with one model (RLC-811A). After a zoom move, the camera focuses by itself for about 8 s.
 - The white light is tested with two models (RLC-811A, Duo 3 PoE). The client cannot read if the light is on, because the camera
   reports that only in an event, and the client listens only to the detection events.

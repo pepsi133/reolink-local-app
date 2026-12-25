@@ -27,6 +27,8 @@ network code. It connects only to the camera addresses that the user enters, and
 - Zoom and focus in the single view, for a camera with a motorized lens.
 - Four buttons in the single view that turn a camera with a pan and tilt motor. The camera turns while the user
   holds a button. A tap gives a small step.
+- Saved positions of such a camera: a tap turns the camera to a position. The user can save the present position
+  under a name and delete a saved one. The positions are stored in the camera, not in the app.
 - Full screen in the single view. A wide picture turns the screen to the wide side.
 - Zoom on the phone in the single view: two fingers zoom, one finger moves the picture, and a double tap zooms in or
   shows all again. This does not move the lens.

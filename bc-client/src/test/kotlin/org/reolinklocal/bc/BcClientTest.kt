@@ -507,6 +507,34 @@ class BcClientTest {
     }
 
     @Test
+    fun savedPositionsUseOneCommandWithThreeWords() {
+        camera.on(Command.PTZ_PRESET) { status(200) }
+        session { client ->
+            val saved = client.savePreset(3, "door")
+            client.goTo(saved)
+            client.deletePreset(saved)
+            assertFailsWith<IllegalArgumentException> { client.savePreset(64, "x") }
+            assertFailsWith<IllegalArgumentException> { client.savePreset(1, " ") }
+        }
+        val sent = camera.requests.filter { it.command == Command.PTZ_PRESET }.map { it.xml!!.find("presetList")!!.find("preset")!! }
+        assertEquals(listOf("setPos", "toPos", "delPos"), sent.map { it.string("command") })
+        assertEquals(listOf(3, 3, 3), sent.map { it.int("id") })
+        assertEquals(listOf("door", null, "door"), sent.map { it.string("name") })
+    }
+
+    @Test
+    fun aRefusedSavedPositionThrowsAndANameIsEscaped() {
+        var answers = 0
+        camera.on(Command.PTZ_PRESET) { status(if (answers++ == 0) 200 else 400) }
+        session { client ->
+            client.savePreset(1, "a<b & c")
+            assertFailsWith<BcStatusException> { client.goTo(PtzPreset(9, "x")) }
+        }
+        val first = camera.requests.first { it.command == Command.PTZ_PRESET }
+        assertEquals("a<b & c", first.xml!!.find("preset")!!.string("name"))
+    }
+
+    @Test
     fun aCameraWithoutSavedPositionsGivesAnEmptyList() {
         camera.on(Command.PTZ_PRESETS) { xml("PtzPreset") { leaf("channelId", 0); node("presetList") {} } }
         session { client -> assertEquals(0, client.presets().size) }

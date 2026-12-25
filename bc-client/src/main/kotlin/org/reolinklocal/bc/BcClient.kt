@@ -340,6 +340,37 @@ public class BcClient private constructor(
         }
     }
 
+    /** Turns the camera to a saved position. The answer comes before the camera arrives. */
+    public suspend fun goTo(preset: PtzPreset, channel: Int = 0): Unit = preset(preset.id, "toPos", null, channel)
+
+    /**
+     * Saves the present position in the camera under [id] and [name]. This changes the configuration of the camera,
+     * and it replaces a position that has the same [id].
+     */
+    public suspend fun savePreset(id: Int, name: String, channel: Int = 0): PtzPreset {
+        require(id in 0 until PTZ_PRESET_PLACES) { "The id must be from 0 to ${PTZ_PRESET_PLACES - 1}" }
+        require(name.isNotBlank() && name.length <= PTZ_PRESET_NAME_LENGTH) { "The name must have 1 to $PTZ_PRESET_NAME_LENGTH characters" }
+        preset(id, "setPos", name, channel)
+        return PtzPreset(id, name)
+    }
+
+    /** Deletes a saved position from the camera. This changes the configuration of the camera. */
+    public suspend fun deletePreset(preset: PtzPreset, channel: Int = 0): Unit = preset(preset.id, "delPos", preset.name, channel)
+
+    private suspend fun preset(id: Int, command: String, name: String?, channel: Int) {
+        val body = XmlWriter.body("PtzPreset") {
+            leaf("channelId", channel)
+            node("presetList") {
+                node("preset") {
+                    leaf("id", id)
+                    leaf("command", command)
+                    if (name != null) leaf("name", name)
+                }
+            }
+        }
+        connection.request(Command.PTZ_PRESET, body, channelExtension(channel)).requireOk()
+    }
+
     /** The SD cards and disks of the camera. An empty list means that it has none. This only reads. */
     public suspend fun storage(): List<Storage> {
         val reply = connection.request(Command.STORAGE).requireOk()
@@ -596,6 +627,10 @@ public class BcClient private constructor(
         /** Source of the range: reolink_aio (MIT). */
         public const val PTZ_MAX_SPEED: Int = 64
         public const val PTZ_DEFAULT_SPEED: Int = 32
+
+        /** Seen in the answer of one camera. Source: the protocol notes of nvrview. */
+        public const val PTZ_PRESET_PLACES: Int = 64
+        public const val PTZ_PRESET_NAME_LENGTH: Int = 31
 
         /** The speeds of [play]. Source: the protocol notes of nvrview. */
         public val PLAY_SPEEDS: List<Int> = listOf(1, 2, 4, 8, 16)
