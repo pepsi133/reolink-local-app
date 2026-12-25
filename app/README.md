@@ -94,8 +94,9 @@ You need a JDK 21 and an Android SDK with platform 37.2. Put the SDK path in `lo
   time zone of the camera. If the camera refuses the change, the screen says so.
 - A saved picture is a copy of the frame on the video surface (`PixelCopy`). It is always the whole frame, also when
   the user zoomed in. The app asks the camera for nothing.
-- The camera does not tell if its white light is on. `LightChip` shows what the screen did last, and goes off after
-  the time that the camera keeps the light on (180 s on an RLC-811A).
+- The camera tells only in an event if its white light is on. `LightChip` follows these events. The client
+  read "off" from an RLC-811A. The state "on" is not tested on a camera yet. Until an event arrives, it shows what the screen did last, and goes off after the time that the
+  camera keeps the light on (180 s on an RLC-811A).
 - `TalkButton` turns off the sound of the camera on the phone while the user talks, so the phone does not play
   back what the user says. The talk continues for about 1.5 s after the release, because the camera plays late.
 - `targetSdk` is 36. Target 37 needs a new runtime permission for the local network.

@@ -28,6 +28,7 @@ bits 1 and 2 of `ledCtrl` in the abilities tell that a camera has a white light.
 | `presets`, `goTo`, `savePreset`, `deletePreset` | Lists the positions that are saved in the camera, turns the camera to one, saves the present position, and deletes one |
 | `canTalk`, `talk` | Tells if the camera has a speaker for talk, and plays 16 kHz sound on it (sent as IMA ADPCM) |
 | `spotlight`, `setSpotlight` | Tells if the camera has a white light, and switches it on or off by hand |
+| `lightStates` | If the white light is on, as a flow of state changes. It is silent until the camera reports its state |
 | `toMp4Samples` | Turns a stream into samples for an MP4 writer: codec data, times that start at 0, raw AAC, gaps cut out |
 
 The streams are cold flows of `MediaRecord`: Annex B video frames with timestamps, and AAC or ADPCM audio. This
@@ -62,8 +63,10 @@ Two more tests run only if you set these environment variables:
   recordings of earlier days (status 400), which it still listed. Some hours before, the same recordings played. The
   cause is not known.
 - Zoom and focus are tested with one model (RLC-811A). After a zoom move, the camera focuses by itself for about 8 s.
-- The white light is tested with two models (RLC-811A, Duo 3 PoE). The client cannot read if the light is on, because the camera
-  reports that only in an event, and the client listens only to the detection events.
+- The white light is tested with two models (RLC-811A, Duo 3 PoE). The camera tells only in an event
+  if the light is on. `lightStates` reads this event. An RLC-811A sent it right after the start, and the client read
+  "off" from it. The state "on" is not tested on a camera yet, and other models can stay silent until the first
+  change. Source of the form of the event: reolink_aio (MIT).
 - Talk is tested with two models (RLC-811A, Duo 3 PoE). The owner heard test beeps from both. A camera that wants encrypted talk
   sound is not supported. The talk sound of the client is not encrypted, as in the capture that the format comes from.
 - Playback speed, storage and clock are tested with two models (RLC-510A, E1 Pro). Cover pictures work on the

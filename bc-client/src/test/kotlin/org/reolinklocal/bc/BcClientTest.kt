@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
@@ -279,6 +280,82 @@ class BcClientTest {
     fun theAlarmFlowFailsWhenTheConnectionCloses() {
         camera.on(Command.ALARM_WATCH) { status(200); hangUp() }
         session { client -> assertFailsWith<BcDisconnectedException> { client.alarms().first() } }
+    }
+
+    private fun XmlWriter.light(channel: Int, status: Int) = node("FloodlightStatus") {
+        leaf("channel", channel); leaf("status", status)
+    }
+
+    @Test
+    fun reportsWhenTheWhiteLightGoesOnAndOff() {
+        camera.on(Command.ALARM_WATCH) {
+            status(200)
+            push(Command.LIGHT_STATE, "FloodlightStatusList") { light(0, 1) }
+        }
+        // The camera sends a later state by itself. In this test, another request makes it do that.
+        camera.on(Command.LENS_STATE) {
+            push(Command.LIGHT_STATE, "FloodlightStatusList") { light(0, 0) }
+            xml("StartZoomFocus") { }
+        }
+        session { client ->
+            assertEquals(true, client.lightStates().first())
+            client.lens()
+            assertEquals(false, client.lightStates().first())
+        }
+    }
+
+    @Test
+    fun theLightOfAnotherChannelIsNoStateOfThisChannel() {
+        camera.on(Command.ALARM_WATCH) {
+            status(200)
+            push(Command.LIGHT_STATE, "FloodlightStatusList") { light(1, 1) }
+        }
+        session { client ->
+            assertEquals(true, client.lightStates(channel = 1).first())
+            assertEquals(null, withTimeoutOrNull(300) { client.lightStates().first() })
+        }
+    }
+
+    @Test
+    fun readsTheLightStateAlsoWithUnknownElementNames() {
+        camera.on(Command.ALARM_WATCH) {
+            status(200)
+            push(Command.LIGHT_STATE, "SomeOtherList") {
+                leaf("count", 2)
+                node("thing") { leaf("channel", 0); leaf("status", 1) }
+                node("thing") { leaf("channel", 1); leaf("status", 0) }
+            }
+        }
+        session { client ->
+            assertEquals(true, client.lightStates().first())
+            assertEquals(false, client.lightStates(channel = 1).first())
+        }
+    }
+
+    @Test
+    fun alarmsAndLightStatesShareOneSubscription() {
+        camera.on(Command.ALARM_WATCH) {
+            status(200)
+            push(Command.ALARM_STATE, "AlarmEventList") {
+                node("AlarmEvent", "1.1") { leaf("channelId", 0); leaf("status", "MD"); leaf("AItype", "none") }
+            }
+            push(Command.LIGHT_STATE, "FloodlightStatusList") { light(0, 1) }
+        }
+        session { client ->
+            coroutineScope {
+                val alarms = async { client.alarms().first() }
+                val light = async { client.lightStates().first() }
+                assertEquals(setOf("md"), alarms.await())
+                assertEquals(true, light.await())
+            }
+        }
+        assertEquals(1, camera.commands().count { it == Command.ALARM_WATCH })
+    }
+
+    @Test
+    fun theLightFlowFailsWhenTheConnectionCloses() {
+        camera.on(Command.ALARM_WATCH) { status(200); hangUp() }
+        session { client -> assertFailsWith<BcDisconnectedException> { client.lightStates().first() } }
     }
 
     private fun cameraWithTalk(audioTalk: Int) {

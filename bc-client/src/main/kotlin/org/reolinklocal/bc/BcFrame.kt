@@ -37,12 +37,13 @@ internal object Command {
     const val TALK_SOUND = 202
     const val SPOTLIGHT_SWITCH = 288
     const val SPOTLIGHT_STATE = 289
+    const val LIGHT_STATE = 291
     const val LENS_STATE = 294
     const val LENS_MOVE = 295
     const val COVER = 298
 
     /** The camera sends these by itself, after [ALARM_WATCH]. */
-    val PUSHES = setOf(ALARM_STATE)
+    val PUSHES = setOf(ALARM_STATE, LIGHT_STATE)
 }
 
 internal const val STATUS_OK = 200

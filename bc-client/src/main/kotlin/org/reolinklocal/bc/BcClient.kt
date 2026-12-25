@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -39,6 +40,7 @@ public class BcClient private constructor(
     private val seekSequence = AtomicInteger((System.currentTimeMillis() / 1000).toInt())
 
     private val alarmStates = MutableStateFlow<Map<Int, Set<String>>?>(null)
+    private val lights = MutableStateFlow<Map<Int, Boolean>>(emptyMap())
     private val alarmLock = Mutex()
     private val talkLock = Mutex()
     private var watchesAlarms = false
@@ -57,18 +59,52 @@ public class BcClient private constructor(
      * normal end. It fails with [BcDisconnectedException] when the connection closes. This changes no setting.
      */
     public fun alarms(channel: Int = 0): Flow<Set<String>> = channelFlow {
-        alarmLock.withLock {
-            if (!watchesAlarms) {
-                connection.request(Command.ALARM_WATCH).requireOk()
-                watchesAlarms = true
-            }
-        }
+        watchPushes()
         launch { throw connection.closed.await() }
         alarmStates.filterNotNull().map { it[channel].orEmpty() }.distinctUntilChanged().collect { send(it) }
     }
 
+    /**
+     * Tells if the white light on [channel] is on, each time that this changes.
+     *
+     * One tested camera sends its state a moment after the first collection. Another camera can send it only when
+     * the light changes. Until then the state is unknown and the flow is silent. The flow has no normal end. It fails with [BcDisconnectedException] when the connection
+     * closes. This changes no setting.
+     */
+    public fun lightStates(channel: Int = 0): Flow<Boolean> = channelFlow {
+        watchPushes()
+        launch { throw connection.closed.await() }
+        lights.mapNotNull { it[channel] }.distinctUntilChanged().collect { send(it) }
+    }
+
+    /** Asks the camera for its state messages. One request is enough for all of them, for the whole connection. */
+    private suspend fun watchPushes() = alarmLock.withLock {
+        if (!watchesAlarms) {
+            connection.request(Command.ALARM_WATCH).requireOk()
+            watchesAlarms = true
+        }
+    }
+
     private fun readPush(message: BcMessage) {
-        if (message.command != Command.ALARM_STATE || message.payload.isEmpty()) return
+        if (message.payload.isEmpty()) return
+        when (message.command) {
+            Command.ALARM_STATE -> readAlarms(message)
+            Command.LIGHT_STATE -> readLights(message)
+        }
+    }
+
+    /** The names of the list and of its items are not known, so this looks only at the shape. */
+    private fun readLights(message: BcMessage) {
+        val seen = mutableMapOf<Int, Boolean>()
+        for (item in message.xml().children.flatMap { it.children }) {
+            // This message says "channel", not "channelId" as most others do.
+            val channel = item.int("channel") ?: continue
+            seen[channel] = (item.int("status") ?: continue) == 1
+        }
+        lights.update { it + seen }
+    }
+
+    private fun readAlarms(message: BcMessage) {
         val list = message.xml().find("AlarmEventList") ?: return
         // A camera with two lenses has one entry for each lens. A list can leave channels out: they keep their state.
         val seen = mutableMapOf<Int, MutableSet<String>>()
@@ -462,7 +498,7 @@ public class BcClient private constructor(
     /**
      * The white light of the camera, or null if it has none. This only reads.
      *
-     * The camera does not tell in a reply if the light is on now. It reports that only in an event.
+     * The camera does not tell in a reply if the light is on now. It reports that only in an event, see [lightStates].
      */
     public suspend fun spotlight(channel: Int = 0): Spotlight? {
         // A camera without a white light also answers the requests for the light, and accepts a switch. Only this
