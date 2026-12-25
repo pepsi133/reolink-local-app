@@ -19,7 +19,8 @@ network code. It connects only to the camera addresses that the user enters, and
   in Clear and Fluent. The player continues with the next recording until the end of the day.
 - Playback speed of 1, 2, 4, 8 or 16 times. Only the normal speed has sound. At a high speed the camera sends only
   the key frames, so the picture changes every few seconds of the recording.
-- A small picture for each recording in the list of the day.
+- A small picture for each recording in the list of the day. Some cameras do not give these pictures (seen on an
+  E1 Pro). The list then shows empty frames.
 - "Camera status" on the edit screen: the clock of the camera compared with the phone, a button that sets the clock
   to the time of the phone, and the free space of the SD card.
 - Sound of the camera in the single view and in the playback, on the phone. It is off until the user turns it on.

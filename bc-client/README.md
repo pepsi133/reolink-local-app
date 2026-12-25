@@ -51,13 +51,14 @@ Two more tests run only if you set these environment variables:
 
 ## Known limits
 
-- Tested with five models: RLC-822A, RLC-811A, RLC-510A, Duo 3 PoE and Video Doorbell PoE.
+- Tested with six models: RLC-822A, RLC-811A, RLC-510A, E1 Pro, Duo 3 PoE and Video Doorbell PoE.
 - Zoom and focus are tested with one model (RLC-811A). After a zoom move, the camera focuses by itself for about 8 s.
 - The white light is tested with two models (RLC-811A, Duo 3 PoE). The client cannot read if the light is on, because the camera
   reports that only in an event, and the client listens only to the detection events.
 - Talk is tested with two models (RLC-811A, Duo 3 PoE). The owner heard test beeps from both. A camera that wants encrypted talk
   sound is not supported. The talk sound of the client is not encrypted, as in the capture that the format comes from.
-- Playback speed, cover pictures, storage and clock are tested with one model (RLC-510A). `setClock` keeps the time
+- Playback speed, storage and clock are tested with two models (RLC-510A, E1 Pro). Cover pictures work on the
+  RLC-510A. The E1 Pro refuses the request for them (status 400), so `cover` is empty there. `setClock` keeps the time
   zone of the camera. It does not read or change the daylight saving rule.
 - A recording has its reasons for the whole file. The client does not read the time of an event inside a file.
 - No camera search on the LAN (the app has one), and no playback by time (V2).

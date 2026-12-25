@@ -191,13 +191,38 @@ public class BcClient private constructor(
             }
             connection.request(Command.PLAY_SEEK, seek).requireOk()
 
+            // Old firmware lists no Id for a file, and refuses a play that names one (status 400). It wants the
+            // details of the file first, and then the play with the message number of that request and with the
+            // start time of the file. Source: the protocol notes of nvrview.
+            val number = if (recording.id != recording.name) null else {
+                val details = XmlWriter.body("FileInfoList") {
+                    node("FileInfo") {
+                        leaf("channelId", recording.channel)
+                        leaf("name", recording.name)
+                        leaf("supportSub", recording.quality.supportSub)
+                        leaf("playSpeed", speed)
+                        leaf("streamType", recording.quality.wireName)
+                    }
+                }
+                val exchange = connection.open(Command.FILE_DETAILS, details)
+                try {
+                    exchange.receive().requireOk()
+                } finally {
+                    exchange.close()
+                }
+                exchange.number
+            }
             val start = XmlWriter.body("FileInfoList") {
                 node("FileInfo") {
                     leaf("channelId", recording.channel)
-                    leaf("Id", recording.id)
+                    if (number == null) leaf("Id", recording.id)
                     leaf("supportSub", recording.quality.supportSub)
-                    leaf("playSpeed", speed)
+                    if (number == null) leaf("playSpeed", speed)
                     leaf("streamType", recording.quality.wireName)
+                    if (number != null) {
+                        time("startTime", recording.start)
+                        leaf("playSpeed", speed)
+                    }
                 }
             }
             val remaining = Duration.between(from, recording.end)
@@ -205,7 +230,7 @@ public class BcClient private constructor(
             val tolerance = if (speed == 1) END_TOLERANCE else FAST_END_TOLERANCE
             var firstMicros: Long? = null
             var lastMicros = 0L
-            stream(Command.PLAY_START, start, mayEnd = {
+            stream(Command.PLAY_START, start, number = number, mayEnd = {
                 firstMicros != null && lastMicros - firstMicros!! >= remaining.minus(tolerance).toMillis() * 1000
             }, stop = {
                 connection.request(
@@ -502,10 +527,11 @@ public class BcClient private constructor(
         stop: suspend () -> Unit,
         mayEnd: () -> Boolean = { false },
         onInfo: suspend (XmlNode) -> Unit = {},
+        number: Int? = null,
         onRecord: suspend (MediaRecord) -> Unit,
     ) {
         val demuxer = MediaDemuxer()
-        val exchange = connection.open(command, body)
+        val exchange = connection.open(command, body, reuse = number)
         try {
             while (true) {
                 val message = exchange.receive(mayEnd) ?: return

@@ -82,6 +82,11 @@ Status on 2026-12-23. Read this file first in a new session, then `docs/requirem
    stream also for `mainStream`. `playSpeed` 4 in command 5 sent all frames and the sound of a sub stream file, and
    only key frames without sound of a main stream file. `playSpeed` 16 sent only key frames of both. The timestamps
    count the time of the recording. Sources of the request formats: reolink_aio (MIT) and the protocol notes of nvrview.
+   Old play sequence, measured on an E1 Pro (2026-12-25): its file search lists no `Id`, and it answers command 5
+   with an `Id` with status 400. It plays after command 13 (`FileInfo` with `channelId`, `name`, `supportSub`,
+   `playSpeed`, `streamType`) and a command 5 that has the message number of that request, the start time of the
+   file and no `Id`. Source of the sequence: the protocol notes of nvrview. This camera refuses command 298 with
+   status 400, and it sent no detection state within 3 s after command 192.
 7. The research report on BC encryption and login is confirmed by the binary.
 
 ## Recommended technical direction

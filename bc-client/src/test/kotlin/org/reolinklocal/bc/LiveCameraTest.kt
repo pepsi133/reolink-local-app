@@ -2,6 +2,7 @@ package org.reolinklocal.bc
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -176,14 +177,25 @@ class LiveCameraTest {
                 assertTrue(saved.width > whole.width, "main download sent the sub stream")
 
                 // A range over two recordings and the gap between them.
-                val (first, second) = sub.zipWithNext()
+                val pair = sub.zipWithNext()
                     .filter { (a, b) -> Duration.between(a.end, b.start).seconds in 20..600 }
-                    .minBy { (a, b) -> Duration.between(a.start, b.end) }
-                val range = Duration.between(first.start, second.end).seconds
-                val recorded = range - Duration.between(first.end, second.start).seconds
-                println("range over a gap: $range s, of which $recorded s are recorded")
-                val gap = client.save("download-SUB-gap", first.start, range, StreamQuality.SUB)
-                assertTrue(gap.mp4Video / 1e6 < recorded + 5, "the gap is still in the MP4 times")
+                    .minByOrNull { (a, b) -> Duration.between(a.start, b.end) }
+                if (pair == null) {
+                    println("range over a gap: the day has no two recordings with a short gap")
+                } else {
+                    val (first, second) = pair
+                    val range = Duration.between(first.start, second.end).seconds
+                    val recorded = range - Duration.between(first.end, second.start).seconds
+                    println("range over a gap: $range s, of which $recorded s are recorded")
+                    val gap = client.save("download-SUB-gap", first.start, range, StreamQuality.SUB)
+                    assertTrue(gap.mp4Video / 1e6 < recorded + 5, "the gap is still in the MP4 times")
+                }
+                println("storage: " + client.storage().joinToString { "${it.freeMegabytes} of ${it.totalMegabytes} MB free, ready ${it.isFormatted && it.isMounted}" })
+                println("clock: ${client.clock().run { Duration.between(readAt, time).seconds }} s ahead of this computer")
+                val cover = client.cover(short.start, StreamQuality.SUB).toList()
+                println("cover: ${cover.filterIsInstance<MediaRecord.Video>().firstOrNull()?.data?.size ?: 0} bytes")
+                val fast = watch("play-16x", 30, client.play(short, speed = 16))
+                assertTrue(fast.videoSeconds > 0, "the fast playback sent no video")
                 assertTrue(client.isOpen)
             } finally {
                 client.close()

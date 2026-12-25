@@ -15,6 +15,7 @@ internal object Command {
     const val PLAY_STOP = 7
     const val TALK_ABILITY = 10
     const val TALK_CLOSE = 11
+    const val FILE_DETAILS = 13
     const val FILE_SEARCH_OPEN = 14
     const val FILE_SEARCH_NEXT = 15
     const val FILE_SEARCH_CLOSE = 16

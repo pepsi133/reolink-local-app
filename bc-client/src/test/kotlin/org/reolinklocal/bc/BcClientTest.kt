@@ -433,6 +433,42 @@ class BcClientTest {
     }
 
     @Test
+    fun aFileWithoutAnIdPlaysWithTheSequenceOfOldFirmware() {
+        camera.on(Command.PLAY_SEEK) { status(200) }
+        camera.on(Command.FILE_DETAILS) { xml("FileInfoList") { node("FileInfo") { leaf("name", "011") } } }
+        camera.on(Command.PLAY_START) {
+            media(MediaBytes.info())
+            status(300)
+        }
+        camera.on(Command.PLAY_STOP) { status(200) }
+        val start = LocalDateTime.of(2026, 12, 22, 1, 0)
+        // The search of old firmware gives only the name, so the client uses it as the id too.
+        val recording = Recording(0, "011", "011", StreamQuality.SUB, start, start.plusMinutes(1), 1, setOf())
+        session { client -> client.play(recording, from = start.plusSeconds(10), speed = 2).toList() }
+        val details = camera.requests.single { it.command == Command.FILE_DETAILS }
+        val play = camera.requests.single { it.command == Command.PLAY_START }
+        assertEquals("011", details.xml!!.find("FileInfo")!!.string("name"))
+        assertEquals(details.number, play.number)
+        val sent = play.xml!!.find("FileInfo")!!
+        assertEquals(null, sent.string("Id"))
+        assertEquals(start, sent.time("startTime"))
+        assertEquals(2, sent.int("playSpeed"))
+        val expected = listOf(Command.LOGIN, Command.PLAY_SEEK, Command.FILE_DETAILS, Command.PLAY_START, Command.PLAY_STOP, Command.LOGOUT)
+        assertEquals(expected, camera.commands())
+    }
+
+    @Test
+    fun oldFirmwareThatRefusesTheFileDetailsGetsNoPlay() {
+        camera.on(Command.PLAY_SEEK) { status(200) }
+        camera.on(Command.FILE_DETAILS) { status(400) }
+        val start = LocalDateTime.of(2026, 12, 22, 1, 0)
+        val recording = Recording(0, "011", "011", StreamQuality.SUB, start, start.plusMinutes(1), 1, setOf())
+        session { client -> assertFailsWith<BcStatusException> { client.play(recording).toList() } }
+        assertFalse(Command.PLAY_START in camera.commands())
+        assertFalse(Command.PLAY_STOP in camera.commands())
+    }
+
+    @Test
     fun playSendsTheSpeed() {
         camera.on(Command.PLAY_SEEK) { status(200) }
         camera.on(Command.PLAY_START) {

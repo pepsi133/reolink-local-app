@@ -80,7 +80,7 @@ public class Spotlight(public val secondsOn: Int)
 /** One recording on the SD card. The times are camera local time. */
 public class Recording(
     public val channel: Int,
-    /** Path on the camera. The play command needs it. */
+    /** Path on the camera. The play command needs it. Old firmware has none: this is then the same as [name]. */
     public val id: String,
     /** Short name. The stop command needs it. */
     public val name: String,

@@ -105,8 +105,9 @@ internal class BcConnection private constructor(
     }
 
     /** Sends one frame and returns the exchange that collects its replies. The caller must close it. */
-    suspend fun open(command: Int, body: ByteArray = EMPTY, extension: ByteArray = EMPTY): Exchange {
-        val number = nextNumber.getAndUpdate { if (it >= MAX_NUMBER) 1 else it + 1 }
+    suspend fun open(command: Int, body: ByteArray = EMPTY, extension: ByteArray = EMPTY, reuse: Int? = null): Exchange {
+        // Old firmware wants one request with the message number of the request before it.
+        val number = reuse ?: nextNumber.getAndUpdate { if (it >= MAX_NUMBER) 1 else it + 1 }
         val frame = BcFrame(
             command,
             number,
