@@ -21,6 +21,7 @@ bits 1 and 2 of `ledCtrl` in the abilities tell that a camera has a white light.
 | `cover` | One picture (a key frame) of the recordings at a time |
 | `storage` | The size and the free space of the SD card |
 | `clock`, `setClock` | Reads the clock of the camera, and sets it |
+| `dayNightMode`, `setDayNightMode`, `statusLight`, `setStatusLight` | Reads and changes the day and night mode of the picture, and the small status LED |
 | `download` | All recorded video in a time range |
 | `lens`, `moveZoom`, `moveFocus` | Reads the zoom and focus positions of a motorized lens, and moves it to a position |
 | `alarms` | What the camera detects now (motion, person, vehicle, animal, visitor), as a flow of state changes |
@@ -63,6 +64,8 @@ Two more tests run only if you set these environment variables:
   recordings of earlier days (status 400), which it still listed. Some hours before, the same recordings played. The
   cause is not known.
 - Zoom and focus are tested with one model (RLC-811A). After a zoom move, the camera focuses by itself for about 8 s.
+- The day and night mode and the status light are read from four models. The change of each is tested on an
+  RLC-510A only.
 - The white light is tested with two models (RLC-811A, Duo 3 PoE). The camera tells only in an event
   if the light is on. `lightStates` reads this event. An RLC-811A sent it right after the start, and the client read
   "off" from it. The state "on" is not tested on a camera yet, and other models can stay silent until the first

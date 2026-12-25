@@ -23,6 +23,7 @@ network code. It connects only to the camera addresses that the user enters, and
   E1 Pro). The list then shows empty frames.
 - "Camera status" on the edit screen: the clock of the camera compared with the phone, a button that sets the clock
   to the time of the phone, and the free space of the SD card.
+- In the same place, the picture mode (automatic, color, or black and white) and a switch for the status light.
 - Sound of the camera in the single view and in the playback, on the phone. It is off until the user turns it on.
 - Zoom and focus in the single view, for a camera with a motorized lens.
 - Four buttons in the single view that turn a camera with a pan and tilt motor. The camera turns while the user

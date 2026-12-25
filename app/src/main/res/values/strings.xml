@@ -113,6 +113,12 @@
     <string name="storage_line">SD card: %1$s GB free of %2$s GB</string>
     <string name="storage_none">No SD card</string>
     <string name="storage_unusable">The SD card is not ready. It is not formatted, or the camera does not use it.</string>
+    <string name="picture">Picture</string>
+    <string name="picture_auto">Automatic</string>
+    <string name="picture_color">Color</string>
+    <string name="picture_black_and_white">Black and white</string>
+    <string name="status_light">Status light</string>
+    <string name="setting_refused">The camera refused the change</string>
     <string name="length_seconds">%1$d s</string>
     <string name="length_minutes">%1$d min</string>
     <string name="length_hours">%1$d h</string>

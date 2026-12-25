@@ -15,13 +15,24 @@ internal class FakeCamera(
     /** The camera gives [user] and [password] to the client that sends this code, and accepts only shared logins. */
     private val authCode: String? = null,
 ) : AutoCloseable {
-    class Request(val command: Int, val number: Int, val xml: XmlNode?, val payload: ByteArray = ByteArray(0))
+    class Request(
+        val command: Int,
+        val number: Int,
+        val xml: XmlNode?,
+        val payload: ByteArray = ByteArray(0),
+        /** The decrypted bytes of [xml]. */
+        val document: ByteArray = ByteArray(0),
+        val extension: XmlNode? = null,
+    )
 
     inner class Reply(private val socket: Socket, private val request: Request) {
         fun status(status: Int) = send(status, ByteArray(0), ByteArray(0))
 
         fun xml(name: String, status: Int = 200, content: XmlWriter.() -> Unit) =
             send(status, ByteArray(0), cipher.encrypt(XmlWriter.body(name, content), request.number))
+
+        /** Sends a document as it is, for example one with attributes. */
+        fun rawXml(document: String) = send(200, ByteArray(0), cipher.encrypt(document.toByteArray(), request.number))
 
         /** Sends media the way the real camera does: only the first [encrypted] bytes are encrypted. */
         fun media(data: ByteArray, encrypted: Int = 0, flags: Int = 200) {
@@ -95,8 +106,13 @@ internal class FakeCamera(
             if (frame.command == Command.LOGIN) login(socket, frame) else {
                 // Talk sound is not XML and not encrypted.
                 val isSound = frame.command == Command.TALK_SOUND
-                val xml = if (frame.payload.isEmpty() || isSound) null else XmlNode.parse(cipher.decrypt(frame.payload, frame.number))
-                val request = Request(frame.command, frame.number, xml, frame.payload)
+                val hasXml = frame.payload.isNotEmpty() && !isSound
+                val document = if (hasXml) cipher.decrypt(frame.payload, frame.number) else ByteArray(0)
+                val xml = if (hasXml) XmlNode.parse(document) else null
+                val extension = if (frame.extension.isEmpty()) null else {
+                    XmlNode.parse(cipher.decrypt(frame.extension, frame.number))
+                }
+                val request = Request(frame.command, frame.number, xml, frame.payload, document, extension)
                 requests += request
                 handlers[frame.command]?.invoke(Reply(socket, request), request)
             }

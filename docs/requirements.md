@@ -33,13 +33,14 @@ Added on 2026-12-23:
 10. Playback speed, small pictures of the recordings, the clock of the camera with a button to set it, and the free
     space of the SD card. Added on 2026-12-25.
 11. Buttons in the single view that turn a camera with a pan and tilt motor, and its saved positions. Added on 2026-12-25.
+12. The day and night mode of the picture and the status light of a camera, on the edit screen. Added on 2026-12-25.
 
 ## Deferred
 
 - Two-way audio with the doorbell. Talk exists since 2026-12-23 for cameras with a speaker, but it is not tested
   with the doorbell.
 - Notifications. These will come later from the owner's own automations, not from this app.
-- Camera settings. The web interface of the cameras is the fallback.
+- Other camera settings. The web interface of the cameras is the fallback.
 - Battery-powered cameras. Not supported, and not planned.
 
 ## Constraints

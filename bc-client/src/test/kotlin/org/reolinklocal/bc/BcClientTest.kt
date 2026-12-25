@@ -484,6 +484,130 @@ class BcClientTest {
         session { client -> assertFailsWith<BcStatusException> { client.setClock(LocalDateTime.of(2027, 1, 2, 3, 4, 5)) } }
     }
 
+    /** Invented values in the structure of a real reply. The zero at the end must also come back. */
+    private fun pictureSettings(mode: String) = """
+        <?xml version="1.0" encoding="UTF-8" ?>
+        <body>
+        <VideoInput version="1.1">
+        <channelId>0</channelId>
+        <bright>128</bright>
+        </VideoInput>
+        <InputAdvanceCfg version="1.1">
+        <channelId>0</channelId>
+        <PowerLineFrequency><mode>50hz</mode></PowerLineFrequency>
+        <Exposure><mode>auto</mode></Exposure>
+        <DayNight><mode>$mode</mode><IrcutMode>ir</IrcutMode><Threshold>medium</Threshold></DayNight>
+        <BLC><mode>auto</mode></BLC>
+        <bdNight><mode>auto</mode></bdNight>
+        </InputAdvanceCfg>
+        </body>
+    """.trimIndent() + Char(0)
+
+    private fun ledSettings(light: String) = """
+        <?xml version="1.0" encoding="UTF-8" ?>
+        <body>
+        <LedState version="1.1">
+        <channelId>0</channelId>
+        <ledVersion>2</ledVersion>
+        <state>auto</state>
+        <lightState>$light</lightState>
+        </LedState>
+        </body>
+    """.trimIndent()
+
+    @Test
+    fun readsTheDayAndNightMode() {
+        var mode = ""
+        camera.on(Command.PICTURE_GET) { rawXml(pictureSettings(mode)) }
+        val names = mapOf(
+            "auto" to DayNightMode.AUTO,
+            "color" to DayNightMode.COLOR,
+            "blackAndWhite" to DayNightMode.BLACK_AND_WHITE,
+            "somethingNew" to null,
+        )
+        session { client ->
+            for ((name, expected) in names) {
+                mode = name
+                assertEquals(expected, client.dayNightMode())
+            }
+        }
+        val request = camera.requests.first { it.command == Command.PICTURE_GET }
+        assertEquals(0, request.extension?.int("channelId"))
+    }
+
+    @Test
+    fun setsTheDayAndNightModeAndKeepsTheRestOfTheDocument() {
+        // The start value is one that the client does not know, so each change is visible.
+        camera.on(Command.PICTURE_GET) { rawXml(pictureSettings("somethingNew")) }
+        camera.on(Command.PICTURE_SET) { status(200) }
+        session { client -> for (mode in DayNightMode.entries) client.setDayNightMode(mode) }
+        val sent = camera.requests.filter { it.command == Command.PICTURE_SET }
+        val expected = listOf("auto", "color", "blackAndWhite")
+        assertEquals(expected.size, sent.size)
+        for ((mode, request) in expected.zip(sent)) {
+            assertContentEquals(pictureSettings(mode).toByteArray(), request.document)
+            assertEquals(0, request.extension?.int("channelId"))
+        }
+    }
+
+    @Test
+    fun readsTheStatusLight() {
+        var light = ""
+        camera.on(Command.LED_GET) { rawXml(ledSettings(light)) }
+        session { client ->
+            for ((name, expected) in mapOf("open" to true, "close" to false, "somethingNew" to null)) {
+                light = name
+                assertEquals(expected, client.statusLight())
+            }
+        }
+        assertEquals(0, camera.requests.first { it.command == Command.LED_GET }.extension?.int("channelId"))
+    }
+
+    @Test
+    fun setsTheStatusLightAndKeepsTheRestOfTheDocument() {
+        camera.on(Command.LED_GET) { rawXml(ledSettings("somethingNew")) }
+        camera.on(Command.LED_SET) { status(200) }
+        session { client ->
+            client.setStatusLight(true)
+            client.setStatusLight(false)
+        }
+        val sent = camera.requests.filter { it.command == Command.LED_SET }
+        assertEquals(2, sent.size)
+        for ((light, request) in listOf("open", "close").zip(sent)) {
+            assertContentEquals(ledSettings(light).toByteArray(), request.document)
+            assertEquals(0, request.extension?.int("channelId"))
+        }
+    }
+
+    @Test
+    fun aCameraThatRefusesToReadTheSettingsHasNone() {
+        camera.on(Command.PICTURE_GET) { status(400) }
+        camera.on(Command.LED_GET) { status(400) }
+        session { client ->
+            assertEquals(null, client.dayNightMode())
+            assertEquals(null, client.statusLight())
+        }
+    }
+
+    @Test
+    fun aRefusedChangeOfASettingIsAnError() {
+        camera.on(Command.PICTURE_GET) { rawXml(pictureSettings("auto")) }
+        camera.on(Command.PICTURE_SET) { status(401) }
+        camera.on(Command.LED_GET) { rawXml(ledSettings("open")) }
+        camera.on(Command.LED_SET) { status(401) }
+        session { client ->
+            assertFailsWith<BcStatusException> { client.setDayNightMode(DayNightMode.COLOR) }
+            assertFailsWith<BcStatusException> { client.setStatusLight(false) }
+        }
+    }
+
+    @Test
+    fun aSettingThatTheCameraDoesNotHaveIsNotSent() {
+        camera.on(Command.PICTURE_GET) { rawXml(ledSettings("open")) }
+        session { client -> assertFailsWith<BcProtocolException> { client.setDayNightMode(DayNightMode.COLOR) } }
+        assertEquals(listOf(Command.LOGIN, Command.PICTURE_GET, Command.LOGOUT), camera.commands())
+    }
+
     @Test
     fun aCoverIsOneKeyFrameAndNeedsNoStop() {
         camera.on(Command.COVER) { request ->

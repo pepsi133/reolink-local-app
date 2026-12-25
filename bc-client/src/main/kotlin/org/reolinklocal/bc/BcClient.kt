@@ -462,6 +462,71 @@ public class BcClient private constructor(
     }
 
     /**
+     * How the camera selects between color and black and white. This only reads. The result is null if the camera has
+     * no such setting, refuses the request, or reports a value that this client does not know.
+     */
+    public suspend fun dayNightMode(channel: Int = 0): DayNightMode? {
+        val reply = connection.request(Command.PICTURE_GET, extension = channelExtension(channel))
+        if (reply.status != STATUS_OK || reply.payload.isEmpty()) return null
+        // Other parts of the document also have a mode, so look only in this one.
+        val dayNight = reply.xml().find("InputAdvanceCfg")?.child("DayNight")
+        return DayNightMode.fromWire(dayNight?.string("mode"))
+    }
+
+    /**
+     * Sets the day and night mode of the picture. This changes the configuration of the camera.
+     * The other picture settings stay as they are.
+     *
+     * @throws BcStatusException if the camera refuses the change
+     * @throws BcProtocolException if the camera has no such setting
+     */
+    public suspend fun setDayNightMode(mode: DayNightMode, channel: Int = 0): Unit = changeSetting(
+        Command.PICTURE_GET, Command.PICTURE_SET, listOf("InputAdvanceCfg", "DayNight", "mode"), mode.wireName, channel,
+    )
+
+    /**
+     * True if the status light, the small LED of the camera, is on. This only reads. The result is null if the camera
+     * has no such setting, refuses the request, or reports a value that this client does not know.
+     */
+    public suspend fun statusLight(channel: Int = 0): Boolean? {
+        val reply = connection.request(Command.LED_GET, extension = channelExtension(channel))
+        if (reply.status != STATUS_OK || reply.payload.isEmpty()) return null
+        return when (reply.xml().find("LedState")?.string("lightState")?.lowercase()) {
+            LIGHT_ON -> true
+            LIGHT_OFF -> false
+            else -> null
+        }
+    }
+
+    /**
+     * Switches the status light on or off. This changes the configuration of the camera.
+     * The infrared light keeps its setting.
+     *
+     * @throws BcStatusException if the camera refuses the change
+     * @throws BcProtocolException if the camera has no such setting
+     */
+    public suspend fun setStatusLight(on: Boolean, channel: Int = 0): Unit = changeSetting(
+        Command.LED_GET, Command.LED_SET, listOf("LedState", "lightState"), if (on) LIGHT_ON else LIGHT_OFF, channel,
+    )
+
+    /** Reads a document with [get], changes the text of the element at [path], and sends the rest back as it was. */
+    private suspend fun changeSetting(get: Int, set: Int, path: List<String>, value: String, channel: Int) {
+        val extension = channelExtension(channel)
+        // One change at a time: a second one must read the document that the first one wrote.
+        settingChange.withLock {
+            val reply = connection.request(get, extension = extension).requireOk()
+            // A document that the reader cannot read is not sent back.
+            reply.xml()
+            // This character set maps each byte to one character and back, so no other byte of the document changes.
+            val changed = replaceXmlText(String(reply.payload, Charsets.ISO_8859_1), path, value)
+                ?: throw BcProtocolException("The camera sent no ${path.last()}")
+            connection.request(set, changed.toByteArray(Charsets.ISO_8859_1), extension).requireOk()
+        }
+    }
+
+    private val settingChange = Mutex()
+
+    /**
      * The zoom and focus positions of a camera with a motorized lens. This only reads.
      *
      * @throws BcStatusException if the camera has no such lens
@@ -676,6 +741,10 @@ public class BcClient private constructor(
 
         /** Bits 1 and 2 of `ledCtrl`. Source of the meaning: reolink_aio (MIT). */
         private const val WHITE_LIGHT_BITS = 0b110
+
+        /** The values of `lightState`. */
+        private const val LIGHT_ON = "open"
+        private const val LIGHT_OFF = "close"
 
         /** The camera of the test (RLC-811A) ignores this value in a switch request, and uses its own setting. */
         private const val SPOTLIGHT_SECONDS = 180

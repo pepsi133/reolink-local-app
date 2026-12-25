@@ -93,6 +93,11 @@ Status on 2026-12-23. Read this file first in a new session, then `docs/requirem
    the speed range 1 to 64: reolink_aio (MIT).
    Light state, measured on an RLC-811A (2026-12-25): after command 192 the camera sent command 291 within some
    seconds, without a change of the light, and the client read "off" from it. The state "on" is not measured.
+   Two settings, measured on an RLC-510A (2026-12-25): command 26 reads `VideoInput` and `InputAdvanceCfg`, and
+   `InputAdvanceCfg/DayNight/mode` is `auto`, `color` or `blackAndWhite`. Command 25 takes the whole document
+   back with one value changed. Command 208 reads `LedState`, where `lightState` (`open` or `close`) is the status
+   light, and command 209 writes it in the same way. Each write got status 200, and the next read showed the new
+   value. The E1 Pro and two more models answer the two reads. The writes are tested on the RLC-510A only.
    Saved positions, measured on the E1 Pro: command 19 with `presetList/preset` of `id`, `command` and
    `name`. `setPos` saves the present position, `toPos` goes to it (also without `name`), `delPos` deletes it. Each
    answer is empty with status 200, and 190 then shows the change. The body of `setPos` and `delPos` was a guess

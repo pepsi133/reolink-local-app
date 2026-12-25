@@ -21,6 +21,8 @@ internal object Command {
     const val FILE_SEARCH_CLOSE = 16
     const val PTZ_MOVE = 18
     const val PTZ_PRESET = 19
+    const val PICTURE_SET = 25
+    const val PICTURE_GET = 26
     const val ALARM_STATE = 33
     const val KEEPALIVE = 93
     const val STORAGE = 102
@@ -35,6 +37,8 @@ internal object Command {
     const val ABILITIES = 199
     const val TALK_OPEN = 201
     const val TALK_SOUND = 202
+    const val LED_GET = 208
+    const val LED_SET = 209
     const val SPOTLIGHT_SWITCH = 288
     const val SPOTLIGHT_STATE = 289
     const val LIGHT_STATE = 291

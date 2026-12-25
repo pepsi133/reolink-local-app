@@ -55,6 +55,31 @@ class BcXmlTest {
     }
 
     @Test
+    fun replacesOnlyTheTextAtThePath() {
+        val xml = "<?xml version=\"1.0\" ?>\n<!-- <c><mode>x</mode></c> --><body>\n" +
+            "<b note='a>b'><mode>x</mode><empty/>" +
+            "<d><mode>x</mode></d></b>\n<b version=\"1.1\"><mode>x</mode><C a=\"1\"><e><mode>x</mode></e>" +
+            "<mode k=\"2\">x</mode></C></b><c><mode>x</mode></c></body>\n" + Char(0)
+        val expected = xml.replace("<mode k=\"2\">x<", "<mode k=\"2\">new<")
+        assertEquals(expected, replaceXmlText(xml, listOf("b", "c", "mode"), "new"))
+    }
+
+    @Test
+    fun replacesAnEmptyText() {
+        assertEquals("<a><b>1</b></a>", replaceXmlText("<a><b></b></a>", listOf("a", "b"), "1"))
+    }
+
+    @Test
+    fun aPathThatDoesNotExistReplacesNothing() {
+        val path = listOf("a", "b")
+        assertNull(replaceXmlText("", path, "1"))
+        assertNull(replaceXmlText("<a><c><b>0</b></c></a><b>0</b>", path, "1"))
+        assertNull(replaceXmlText("<a><b/></a>", path, "1"))
+        assertNull(replaceXmlText("<a><b><c>0</c></b></a>", path, "1"))
+        assertNull(replaceXmlText("<a><b", path, "1"))
+    }
+
+    @Test
     fun refusesBrokenXmlAndDtd() {
         assertFailsWith<BcProtocolException> { XmlNode.parse("<a><b></a>".toByteArray()) }
         assertFailsWith<BcProtocolException> { XmlNode.parse(ByteArray(0)) }

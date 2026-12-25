@@ -85,6 +85,19 @@ public class Storage(
 /** The clock of the camera in its own local time, and [readAt], the time of this computer at the moment of the answer. */
 public class CameraClock(public val time: LocalDateTime, public val readAt: LocalDateTime)
 
+/** How the camera selects between a color picture and a black and white one. */
+public enum class DayNightMode(internal val wireName: String) {
+    /** Color by day, black and white in the dark. */
+    AUTO("auto"),
+    COLOR("color"),
+    BLACK_AND_WHITE("blackAndWhite"),
+    ;
+
+    internal companion object {
+        fun fromWire(name: String?): DayNightMode? = entries.firstOrNull { it.wireName.equals(name, ignoreCase = true) }
+    }
+}
+
 /** A white light that the client can switch. The camera switches it off by itself [secondsOn] after a switch-on. */
 public class Spotlight(public val secondsOn: Int)
 

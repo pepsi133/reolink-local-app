@@ -71,6 +71,57 @@ internal class XmlNode(val name: String, val text: String, val children: List<Xm
     }
 }
 
+/**
+ * Replaces the text of one element and keeps every other character of [xml], also the attributes that [XmlNode] drops.
+ *
+ * [path] has the names of nested elements, each one directly inside the one before it. The first name can be at any
+ * depth. The first match counts. [value] goes into the document as it is, so it must not need an XML escape.
+ * The result is null if the path does not exist, or if its last element has no plain text between two tags.
+ */
+internal fun replaceXmlText(xml: String, path: List<String>, value: String): String? {
+    val open = mutableListOf<String>()
+    var start = xml.indexOf('<')
+    while (start >= 0) {
+        val end = markupEnd(xml, start) ?: return null
+        when {
+            // Comments, CDATA and the prolog open no element.
+            xml.startsWith("<!", start) || xml.startsWith("<?", start) -> Unit
+            xml.startsWith("</", start) -> open.removeLastOrNull()
+            xml.startsWith("/>", end - 2) -> Unit
+            else -> {
+                open += xml.substring(start + 1, end - 1).takeWhile { !it.isWhitespace() }
+                val inner = open.takeLast(path.size)
+                if (inner.size == path.size && inner.indices.all { inner[it].equals(path[it], ignoreCase = true) }) {
+                    val textEnd = xml.indexOf('<', end)
+                    if (textEnd < 0 || !xml.startsWith("</", textEnd)) return null
+                    return xml.substring(0, end) + value + xml.substring(textEnd)
+                }
+            }
+        }
+        start = xml.indexOf('<', end)
+    }
+    return null
+}
+
+/** The index after the tag, comment, CDATA or prolog that starts at [start], or null if it has no end. */
+private fun markupEnd(xml: String, start: Int): Int? {
+    fun after(mark: String, from: Int): Int? = xml.indexOf(mark, from).takeIf { it >= 0 }?.plus(mark.length)
+    if (xml.startsWith("<!--", start)) return after("-->", start + 4)
+    if (xml.startsWith("<![CDATA[", start)) return after("]]>", start + 9)
+    if (xml.startsWith("<?", start)) return after("?>", start + 2)
+    // An attribute value can contain the end mark.
+    var quote: Char? = null
+    for (i in start + 1 until xml.length) {
+        val c = xml[i]
+        when {
+            quote != null -> if (c == quote) quote = null
+            c == '"' || c == '\'' -> quote = c
+            c == '>' -> return i + 1
+        }
+    }
+    return null
+}
+
 /** Writes the XML that the camera expects. */
 internal class XmlWriter {
     private val out = StringBuilder()
