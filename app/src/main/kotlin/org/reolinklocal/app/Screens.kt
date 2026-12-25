@@ -1,6 +1,31 @@
 package org.reolinklocal.app
 
+import android.app.Activity
+import android.content.pm.ActivityInfo
 import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -95,10 +120,23 @@ fun LiveScreen(camera: Camera, onPlayback: () -> Unit, onEdit: () -> Unit, onBac
     var quality by rememberSaveable { mutableStateOf(StreamQuality.SUB) }
     var hasSound by rememberSaveable { mutableStateOf(false) }
     var isTalking by remember { mutableStateOf(false) }
+    var isFull by rememberSaveable { mutableStateOf(false) }
+    val zoom = remember { ZoomState() }
+    val snapshots = remember { Snapshots() }
+    val messages = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    // The last known shape stays while the stream starts again, so that the screen does not rotate back and forth.
+    var isWideVideo by remember { mutableStateOf(true) }
+    LaunchedEffect(snapshots.size) { snapshots.size?.let { isWideVideo = it.width > it.height } }
+    var isSaving by remember { mutableStateOf(false) }
     KeepScreenOn(true)
+    FullScreen(isFull, landscape = isWideVideo)
+    BackHandler(isFull) { isFull = false }
     Scaffold(
+        snackbarHost = { SnackbarHost(messages) },
         topBar = {
-            TopAppBar(
+            if (!isFull) TopAppBar(
                 title = { Text(camera.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { TextButton(onBack) { Text(stringResource(R.string.back)) } },
                 actions = {
@@ -109,11 +147,37 @@ fun LiveScreen(camera: Camera, onPlayback: () -> Unit, onEdit: () -> Unit, onBac
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.weight(1f, fill = false)) {
+            // The video stays the first child in both modes: its surface must not move to another parent.
+            Box(
+                Modifier.weight(1f, fill = isFull).background(if (isFull) Color.Black else Color.Transparent),
+                contentAlignment = Alignment.Center,
+            ) {
                 // No sound of the camera during talk: the phone must not play back what the user says.
-                LiveVideo(camera, quality, inList = false, hasSound = hasSound && !isTalking)
+                LiveVideo(camera, quality, inList = false, hasSound = hasSound && !isTalking, zoom = zoom, snapshots = snapshots)
                 AlarmBadges(camera, Modifier.align(Alignment.TopStart))
+                Row(Modifier.align(Alignment.BottomEnd).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    PictureButton(Icons.Default.PhotoCamera, R.string.snapshot, enabled = snapshots.size != null && !isSaving) {
+                        // One picture at a time: a frame of a large camera needs much memory.
+                        isSaving = true
+                        scope.launch {
+                            val saved = try {
+                                snapshots.save(context, pictureName(camera.name))
+                            } finally {
+                                isSaving = false
+                            }
+                            messages.currentSnackbarData?.dismiss()
+                            messages.showSnackbar(context.getString(if (saved) R.string.snapshot_saved else R.string.snapshot_failed))
+                        }
+                    }
+                    if (isFull) {
+                        PictureButton(Icons.Default.FullscreenExit, R.string.full_screen_exit) { isFull = false }
+                    } else {
+                        PictureButton(Icons.Default.Fullscreen, R.string.full_screen) { isFull = true }
+                    }
+                }
             }
+            // In full screen the controls stay in the composition, so they keep their state, but they are not shown.
+            Column(Modifier.hiddenIf(isFull), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (item in StreamQuality.entries) {
                     FilterChip(item == quality, onClick = { quality = item }, label = { Text(stringResource(item.label)) })
@@ -123,6 +187,57 @@ fun LiveScreen(camera: Camera, onPlayback: () -> Unit, onEdit: () -> Unit, onBac
             }
             TalkButton(camera, Modifier.padding(bottom = 8.dp), onTalk = { isTalking = it })
             LensControls(camera)
+            }
+        }
+    }
+}
+
+/** With [hidden], the content takes no space, is not drawn and gets no touches. */
+private fun Modifier.hiddenIf(hidden: Boolean): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    if (hidden) layout(0, 0) {} else layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
+/** A button on top of the video. */
+@Composable
+private fun PictureButton(icon: ImageVector, @StringRes label: Int, enabled: Boolean = true, onClick: () -> Unit) {
+    FilledIconButton(
+        onClick,
+        enabled = enabled,
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = Color.Black.copy(alpha = 0.5f),
+            contentColor = Color.White,
+            disabledContainerColor = Color.Black.copy(alpha = 0.3f),
+            disabledContentColor = Color.White.copy(alpha = 0.4f),
+        ),
+    ) {
+        Icon(icon, stringResource(label))
+    }
+}
+
+private val PICTURE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm-ss")
+
+fun pictureName(camera: String, time: LocalDateTime = LocalDateTime.now()): String {
+    val safe = camera.map { if (it.isLetterOrDigit() || it in " -_") it else '_' }.joinToString("").trim()
+    return "${safe.take(60)} ${time.format(PICTURE_TIME)}".trim()
+}
+
+/** Hides the system bars while [isOn]. With [landscape], the screen also turns to the wide side. */
+@Composable
+fun FullScreen(isOn: Boolean, landscape: Boolean) {
+    val activity = LocalContext.current as? Activity ?: return
+    if (isOn) {
+        DisposableEffect(Unit) {
+            val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+            bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            bars.hide(WindowInsetsCompat.Type.systemBars())
+            onDispose { bars.show(WindowInsetsCompat.Type.systemBars()) }
+        }
+    }
+    if (isOn && landscape) {
+        DisposableEffect(Unit) {
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            onDispose { activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
         }
     }
 }

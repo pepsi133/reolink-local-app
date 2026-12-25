@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -24,6 +25,8 @@ import org.reolinklocal.bc.Mp4Event
 import org.reolinklocal.bc.StreamQuality
 import org.reolinklocal.bc.VideoFormat
 import org.reolinklocal.bc.toMp4Samples
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /** What a [LiveVideo] shows. A new value restarts the stream. */
 private data class Source(val connection: CameraConnection, val quality: StreamQuality, val attempt: Int)
@@ -36,6 +39,8 @@ fun LiveVideo(
     inList: Boolean,
     modifier: Modifier = Modifier,
     hasSound: Boolean = false,
+    zoom: ZoomState? = null,
+    snapshots: Snapshots? = null,
 ) {
     val connection = (LocalContext.current.applicationContext as LocalApp).connections.of(camera)
     var state by remember { mutableStateOf<VideoState>(VideoState.Note(R.string.connecting)) }
@@ -44,12 +49,20 @@ fun LiveVideo(
     val source by rememberUpdatedState(Source(connection, quality, attempt))
     val sound by rememberUpdatedState(hasSound)
 
-    VideoSurface(state, ratio, inList, onRetry = { attempt++ }, modifier) { output ->
+    VideoSurface(state, ratio, inList, onRetry = { attempt++ }, modifier, zoom, snapshots) { output ->
         var lastAttempt = source.attempt
         snapshotFlow { source }.collectLatest { current ->
             if (current.attempt != lastAttempt) current.connection.allowLogin()
             lastAttempt = current.attempt
-            playLive(current.connection, current.quality, output, hasSound = { sound }, onRatio = { ratio = it }, onState = { state = it })
+            playLive(
+                current.connection,
+                current.quality,
+                output,
+                hasSound = { sound },
+                onRatio = { ratio = it },
+                onState = { state = it },
+                onSize = { snapshots?.size = it },
+            )
         }
     }
 }
@@ -65,17 +78,21 @@ private suspend fun playLive(
     hasSound: () -> Boolean,
     onRatio: (Float) -> Unit,
     onState: (VideoState) -> Unit,
+    /** The size of the video that is visible, or null when no frame is visible. */
+    onSize: (IntSize?) -> Unit,
 ) = withContext(Dispatchers.Default) {
     val retry = RetryDelay()
     while (true) {
         val failure = try {
             onState(VideoState.Note(R.string.connecting))
-            var shown = false
+            onSize(null)
+            val shown = AtomicBoolean(false)
+            val size = AtomicReference<IntSize?>(null)
             val decoder = output.newDecoder {
-                if (!shown) {
-                    shown = true
+                if (shown.compareAndSet(false, true)) {
                     retry.reset()
                     onState(VideoState.Showing)
+                    onSize(size.get())
                 }
             }
             val audio = AudioOutput(hasSound)
@@ -87,6 +104,8 @@ private suspend fun playLive(
                             when (val event = queue.next()) {
                                 is Mp4Event.Header -> {
                                     event.video.ratio?.let(onRatio)
+                                    size.set(event.video.run { if (width > 0 && height > 0) IntSize(width, height) else null })
+                                    if (shown.get()) onSize(size.get())
                                     decoder.start(event.video)
                                 }
                                 is Mp4Event.Video -> decoder.feed(event)

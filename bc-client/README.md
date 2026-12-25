@@ -48,7 +48,7 @@ Two more tests run only if you set these environment variables:
 
 ## Known limits
 
-- Tested with four models: RLC-822A, RLC-811A, Duo 3 PoE and Video Doorbell PoE.
+- Tested with five models: RLC-822A, RLC-811A, RLC-510A, Duo 3 PoE and Video Doorbell PoE.
 - Zoom and focus are tested with one model (RLC-811A). After a zoom move, the camera focuses by itself for about 8 s.
 - The white light is tested with two models (RLC-811A, Duo 3 PoE). The client cannot read if the light is on, because the camera
   reports that only in an event, and the client listens only to the detection events.

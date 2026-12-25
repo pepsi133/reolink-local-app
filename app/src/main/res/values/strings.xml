@@ -67,6 +67,11 @@
     <string name="quality_extern">Balanced</string>
     <string name="quality_sub">Fluent</string>
     <string name="sound">Sound</string>
+    <string name="snapshot">Save a picture</string>
+    <string name="snapshot_saved">Picture saved in Pictures/Local Cameras</string>
+    <string name="snapshot_failed">The picture was not saved</string>
+    <string name="full_screen">Full screen</string>
+    <string name="full_screen_exit">Leave full screen</string>
     <string name="light">Light</string>
     <string name="talk">Hold to talk</string>
     <string name="talking">Talking</string>

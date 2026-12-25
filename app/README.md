@@ -19,6 +19,11 @@ network code. It connects only to the camera addresses that the user enters, and
   in Clear and Fluent. The player continues with the next recording until the end of the day.
 - Sound of the camera in the single view and in the playback, on the phone. It is off until the user turns it on.
 - Zoom and focus in the single view, for a camera with a motorized lens.
+- Full screen in the single view. A wide picture turns the screen to the wide side.
+- Zoom on the phone in the single view: two fingers zoom, one finger moves the picture, and a double tap zooms in or
+  shows all again. This does not move the lens.
+- "Save a picture" in the single view: the current frame goes to `Pictures/Local Cameras` as a JPEG file, in the
+  size of the selected quality.
 - A switch for the white light in the single view, for a camera that has one.
 - "Hold to talk" in the single view, for a camera with a speaker: the phone microphone plays on the camera while the
   user holds the button. The microphone records only during that time.
@@ -66,6 +71,8 @@ You need a JDK 21 and an Android SDK with platform 37.2. Put the SDK path in `lo
   sound plays when it arrives. Playback sound follows `PlaybackClock`, the same clock as the picture.
 - The lens moves when the user lets go of a slider. After a zoom move, the camera focuses by itself for about 8 s, so
   `LensControls` reads the positions again during that time.
+- A saved picture is a copy of the frame on the video surface (`PixelCopy`). It is always the whole frame, also when
+  the user zoomed in. The app asks the camera for nothing.
 - The camera does not tell if its white light is on. `LightChip` shows what the screen did last, and goes off after
   the time that the camera keeps the light on (180 s on an RLC-811A).
 - `TalkButton` turns off the sound of the camera on the phone while the user talks, so the phone does not play

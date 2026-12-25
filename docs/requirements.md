@@ -28,6 +28,7 @@ Added on 2026-12-23:
 6. Icons for the reason of a recording, colors on the timeline, a filter by reason, and icons on the live picture
    while a camera detects something. Added on 2026-12-23.
 7. Talk through the speaker of a camera, while the user holds a button. Added on 2026-12-23.
+8. Full screen, zoom with two fingers and "Save a picture" in the single view. Added on 2026-12-25.
 
 ## Deferred
 

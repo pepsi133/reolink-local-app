@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -99,6 +100,7 @@ fun TalkButton(camera: Camera, modifier: Modifier = Modifier, onTalk: (Boolean) 
         if (isHeld && !isTalking && problem == null) isTalking = true
     }
     LaunchedEffect(isHeld) { onTalk(isHeld) }
+    DisposableEffect(Unit) { onDispose { onTalk(false) } }
     // The pointer events stop when the app goes to the background. The microphone must stop too.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { isHeld = false }
     if (!canTalk) return

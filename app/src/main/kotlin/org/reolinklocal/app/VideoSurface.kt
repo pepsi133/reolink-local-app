@@ -17,6 +17,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -69,22 +70,30 @@ fun VideoSurface(
     inList: Boolean,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    zoom: ZoomState? = null,
+    snapshots: Snapshots? = null,
     play: suspend (VideoOutput) -> Unit,
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    Box(modifier.aspectRatio(ratio).background(Color.Black), contentAlignment = Alignment.Center) {
+    val gestures = if (zoom == null) Modifier else Modifier.clipToBounds().zoomGestures(zoom)
+    val picture = if (zoom == null) Modifier.fillMaxSize() else Modifier.fillMaxSize().zoomed(zoom)
+    Box(modifier.aspectRatio(ratio).background(Color.Black).then(gestures), contentAlignment = Alignment.Center) {
         val onInit: AndroidExternalSurfaceScope.() -> Unit = {
             onSurface { surface, _, _ ->
                 val output = VideoOutput(surface)
+                snapshots?.surface = surface
                 // The system frees the surface right after this callback, so the decoder must stop inside it.
-                surface.onDestroyed { output.release() }
+                surface.onDestroyed {
+                    snapshots?.surface = null
+                    output.release()
+                }
                 lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { play(output) }
             }
         }
         if (inList) {
-            AndroidEmbeddedExternalSurface(Modifier.fillMaxSize(), onInit = onInit)
+            AndroidEmbeddedExternalSurface(picture, onInit = onInit)
         } else {
-            AndroidExternalSurface(Modifier.fillMaxSize(), onInit = onInit)
+            AndroidExternalSurface(picture, onInit = onInit)
         }
         StateText(state, onRetry)
     }
