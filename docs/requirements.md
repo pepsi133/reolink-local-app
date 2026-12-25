@@ -32,6 +32,7 @@ Added on 2026-12-23:
 9. A record button in the single view that saves the live video to the phone. Added on 2026-12-25.
 10. Playback speed, small pictures of the recordings, the clock of the camera with a button to set it, and the free
     space of the SD card. Added on 2026-12-25.
+11. Buttons in the single view that turn a camera with a pan and tilt motor. Added on 2026-12-25.
 
 ## Deferred
 

@@ -25,6 +25,8 @@ network code. It connects only to the camera addresses that the user enters, and
   to the time of the phone, and the free space of the SD card.
 - Sound of the camera in the single view and in the playback, on the phone. It is off until the user turns it on.
 - Zoom and focus in the single view, for a camera with a motorized lens.
+- Four buttons in the single view that turn a camera with a pan and tilt motor. The camera turns while the user
+  holds a button. A tap gives a small step.
 - Full screen in the single view. A wide picture turns the screen to the wide side.
 - Zoom on the phone in the single view: two fingers zoom, one finger moves the picture, and a double tap zooms in or
   shows all again. This does not move the lens.
@@ -78,6 +80,9 @@ You need a JDK 21 and an Android SDK with platform 37.2. Put the SDK path in `lo
 - `-PidSuffix=.dev` builds a second copy of the app that installs next to the normal one, for tests with an empty list.
 - `AudioPlayer` decodes and plays the sound on its own thread, so a slow sound output never delays the video. Live
   sound plays when it arrives. Playback sound follows `PlaybackClock`, the same clock as the picture.
+- `PanTiltPad` sends the stop also when the screen closes or the app goes to the background, and after 20 s of one
+  turn. The camera turns until it gets the stop, so a lost connection during a turn lets it turn to the end of its
+  range.
 - The lens moves when the user lets go of a slider. After a zoom move, the camera focuses by itself for about 8 s, so
   `LensControls` reads the positions again during that time.
 - The small pictures of the recordings come over a second session with the camera, one after the other, because every

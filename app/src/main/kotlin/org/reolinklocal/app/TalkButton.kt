@@ -180,4 +180,4 @@ private const val BUFFERED_RECORDS = 4
 
 /** On a slow network, old sound is dropped. The camera must not play it seconds late. */
 private const val WAITING_RECORDS = 2
-private const val ABILITY_TRIES = 5
+internal const val ABILITY_TRIES = 5

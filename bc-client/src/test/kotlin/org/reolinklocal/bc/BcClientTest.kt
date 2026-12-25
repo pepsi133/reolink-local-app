@@ -469,6 +469,50 @@ class BcClientTest {
     }
 
     @Test
+    fun turnSendsTheDirectionAndTheSpeedAndStopSendsNoSpeed() {
+        camera.on(Command.PTZ_MOVE) { status(200) }
+        session { client ->
+            client.turn(PtzDirection.LEFT, speed = 8)
+            client.stopTurn()
+        }
+        val (turn, stop) = camera.requests.filter { it.command == Command.PTZ_MOVE }.map { it.xml!!.find("PtzControl")!! }
+        assertEquals("left", turn.string("command"))
+        assertEquals(8, turn.int("speed"))
+        assertEquals(0, turn.int("channelId"))
+        assertEquals("stop", stop.string("command"))
+        assertEquals(null, stop.int("speed"))
+    }
+
+    @Test
+    fun aRefusedTurnThrows() {
+        camera.on(Command.PTZ_MOVE) { status(400) }
+        session { client -> assertFailsWith<BcStatusException> { client.turn(PtzDirection.UP) } }
+    }
+
+    @Test
+    fun presetsListsOnlyThePositionsWithAName() {
+        camera.on(Command.PTZ_PRESETS) {
+            xml("PtzPreset") {
+                leaf("channelId", 0)
+                node("presetList") {
+                    node("preset") { leaf("id", 1); leaf("name", "door") }
+                    node("preset") { leaf("id", 2) }
+                }
+            }
+        }
+        session { client ->
+            val presets = client.presets()
+            assertEquals(listOf(1 to "door"), presets.map { it.id to it.name })
+        }
+    }
+
+    @Test
+    fun aCameraWithoutSavedPositionsGivesAnEmptyList() {
+        camera.on(Command.PTZ_PRESETS) { xml("PtzPreset") { leaf("channelId", 0); node("presetList") {} } }
+        session { client -> assertEquals(0, client.presets().size) }
+    }
+
+    @Test
     fun playSendsTheSpeed() {
         camera.on(Command.PLAY_SEEK) { status(200) }
         camera.on(Command.PLAY_START) {

@@ -78,6 +78,11 @@
     <string name="full_screen">Full screen</string>
     <string name="full_screen_exit">Leave full screen</string>
     <string name="light">Light</string>
+    <string name="turn_up">Turn up</string>
+    <string name="turn_down">Turn down</string>
+    <string name="turn_left">Turn left</string>
+    <string name="turn_right">Turn right</string>
+    <string name="turn_failed">The camera did not answer the turn command</string>
     <string name="talk">Hold to talk</string>
     <string name="talking">Talking</string>
     <string name="talk_ends">Sending the end</string>

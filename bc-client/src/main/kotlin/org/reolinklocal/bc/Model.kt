@@ -49,15 +49,26 @@ public class DeviceInfo(
     public val type: String?,
     public val channelCount: Int,
     public val hasStorage: Boolean,
-    /** For example `af` for a motorized lens, or `none`. */
+    /** For example `af` for a motorized lens, `pt` for a pan and tilt motor, or `none`. */
     public val ptzMode: String?,
-)
+) {
+    /** True if the camera can turn. */
+    public val hasPanTilt: Boolean get() = ptzMode?.startsWith("pt", ignoreCase = true) == true
+}
 
 /** The range and the position of a zoom or focus motor, in steps of the camera. */
 public class LensRange(public val min: Int, public val max: Int, public val position: Int)
 
 /** A part is null if the camera does not report it. */
 public class LensState(public val zoom: LensRange?, public val focus: LensRange?)
+
+/** A direction for the pan and tilt motor. */
+public enum class PtzDirection(internal val wireName: String) {
+    LEFT("left"), RIGHT("right"), UP("up"), DOWN("down")
+}
+
+/** A position that is saved in the camera under [name]. */
+public class PtzPreset(public val id: Int, public val name: String)
 
 /**
  * One SD card or disk of the camera. The sizes are in megabytes, as the camera reports them.

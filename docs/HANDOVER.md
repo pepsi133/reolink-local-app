@@ -87,6 +87,10 @@ Status on 2026-12-23. Read this file first in a new session, then `docs/requirem
    `playSpeed`, `streamType`) and a command 5 that has the message number of that request, the start time of the
    file and no `Id`. Source of the sequence: the protocol notes of nvrview. This camera refuses command 298 with
    status 400, and it sent no detection state within 3 s after command 192.
+   Pan and tilt, measured on the same camera: command 18 with `channelId`, `speed` and `command` (`left`, `right`,
+   `up`, `down`) starts a turn, and `command` `stop` without `speed` stops it. Command 190 without a body lists the
+   saved positions (an empty `presetList` here). Command 433 (position) gets status 400. Source of the body and of
+   the speed range 1 to 64: reolink_aio (MIT).
 7. The research report on BC encryption and login is confirmed by the binary.
 
 ## Recommended technical direction

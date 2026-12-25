@@ -221,6 +221,7 @@ fun LiveScreen(camera: Camera, onPlayback: () -> Unit, onEdit: () -> Unit, onBac
             }
             TalkButton(camera, Modifier.padding(bottom = 8.dp), onTalk = { isTalking = it })
             LensControls(camera)
+            PanTiltPad(camera, Modifier.padding(vertical = 8.dp))
             }
         }
     }

@@ -309,6 +309,37 @@ public class BcClient private constructor(
         }
     }
 
+    /**
+     * Starts to turn the camera. It turns until [stopTurn], or until it reaches the end of its range, so always call
+     * [stopTurn] after this, also after a cancel. [speed] is from 1 (slow) to [PTZ_MAX_SPEED].
+     */
+    public suspend fun turn(direction: PtzDirection, speed: Int = PTZ_DEFAULT_SPEED, channel: Int = 0) {
+        require(speed in 1..PTZ_MAX_SPEED) { "The speed must be from 1 to $PTZ_MAX_SPEED" }
+        ptz(direction.wireName, speed, channel)
+    }
+
+    /** Stops a move of [turn]. */
+    public suspend fun stopTurn(channel: Int = 0): Unit = ptz("stop", null, channel)
+
+    private suspend fun ptz(command: String, speed: Int?, channel: Int) {
+        val body = XmlWriter.body("PtzControl") {
+            leaf("channelId", channel)
+            if (speed != null) leaf("speed", speed)
+            leaf("command", command)
+        }
+        connection.request(Command.PTZ_MOVE, body, channelExtension(channel)).requireOk()
+    }
+
+    /** The saved positions of a camera that can turn. This only reads. */
+    public suspend fun presets(channel: Int = 0): List<PtzPreset> {
+        val reply = connection.request(Command.PTZ_PRESETS, extension = channelExtension(channel)).requireOk()
+        if (reply.payload.isEmpty()) return emptyList()
+        // The camera lists all its places for positions. Only the ones with a name are in use.
+        return reply.xml().find("presetList")?.children("preset").orEmpty().mapNotNull {
+            PtzPreset(it.int("id") ?: return@mapNotNull null, it.string("name") ?: return@mapNotNull null)
+        }
+    }
+
     /** The SD cards and disks of the camera. An empty list means that it has none. This only reads. */
     public suspend fun storage(): List<Storage> {
         val reply = connection.request(Command.STORAGE).requireOk()
@@ -561,6 +592,10 @@ public class BcClient private constructor(
         private const val TALK_TAIL_RECORDS = 24
 
         private const val MAX_PAGES = 500
+
+        /** Source of the range: reolink_aio (MIT). */
+        public const val PTZ_MAX_SPEED: Int = 64
+        public const val PTZ_DEFAULT_SPEED: Int = 32
 
         /** The speeds of [play]. Source: the protocol notes of nvrview. */
         public val PLAY_SPEEDS: List<Int> = listOf(1, 2, 4, 8, 16)
