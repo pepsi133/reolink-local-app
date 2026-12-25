@@ -3,6 +3,13 @@ package org.reolinklocal.app
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.os.Build
+import android.os.SystemClock
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Stop
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
@@ -130,6 +137,22 @@ fun LiveScreen(camera: Camera, onPlayback: () -> Unit, onEdit: () -> Unit, onBac
     var isWideVideo by remember { mutableStateOf(true) }
     LaunchedEffect(snapshots.size) { snapshots.size?.let { isWideVideo = it.width > it.height } }
     var isSaving by remember { mutableStateOf(false) }
+    val recorder = remember(camera.id) { LiveRecorder(context, camera.name) }
+    recorder.result?.let { result ->
+        LaunchedEffect(result) {
+            val text = when (result) {
+                LiveRecorder.Result.SAVED -> R.string.record_saved
+                LiveRecorder.Result.EMPTY -> R.string.record_empty
+                LiveRecorder.Result.FAILED -> R.string.record_failed
+            }
+            // The message outlives this effect, which ends with the next line.
+            scope.launch {
+                messages.currentSnackbarData?.dismiss()
+                messages.showSnackbar(context.getString(text))
+            }
+            recorder.dismiss()
+        }
+    }
     KeepScreenOn(true)
     FullScreen(isFull, landscape = isWideVideo)
     BackHandler(isFull) { isFull = false }
@@ -153,8 +176,9 @@ fun LiveScreen(camera: Camera, onPlayback: () -> Unit, onEdit: () -> Unit, onBac
                 contentAlignment = Alignment.Center,
             ) {
                 // No sound of the camera during talk: the phone must not play back what the user says.
-                LiveVideo(camera, quality, inList = false, hasSound = hasSound && !isTalking, zoom = zoom, snapshots = snapshots)
+                LiveVideo(camera, quality, inList = false, hasSound = hasSound && !isTalking, zoom = zoom, snapshots = snapshots, recorder = recorder)
                 AlarmBadges(camera, Modifier.align(Alignment.TopStart))
+                recorder.startedAt?.let { RecordingTime(it, Modifier.align(Alignment.TopCenter).padding(8.dp)) }
                 Row(Modifier.align(Alignment.BottomEnd).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     PictureButton(Icons.Default.PhotoCamera, R.string.snapshot, enabled = snapshots.size != null && !isSaving) {
                         // One picture at a time: a frame of a large camera needs much memory.
@@ -167,6 +191,16 @@ fun LiveScreen(camera: Camera, onPlayback: () -> Unit, onEdit: () -> Unit, onBac
                             }
                             messages.currentSnackbarData?.dismiss()
                             messages.showSnackbar(context.getString(if (saved) R.string.snapshot_saved else R.string.snapshot_failed))
+                        }
+                    }
+                    if (recorder.startedAt == null) {
+                        PictureButton(Icons.Default.FiberManualRecord, R.string.record, enabled = snapshots.size != null) {
+                            recorder.start()
+                        }
+                    } else {
+                        PictureButton(Icons.Default.Stop, R.string.record_stop, tint = Color.Red) {
+                            // The end of the file is written to the storage, so this does not run on the main thread.
+                            scope.launch(Dispatchers.IO) { recorder.stop() }
                         }
                     }
                     if (isFull) {
@@ -200,18 +234,44 @@ private fun Modifier.hiddenIf(hidden: Boolean): Modifier = layout { measurable, 
 
 /** A button on top of the video. */
 @Composable
-private fun PictureButton(icon: ImageVector, @StringRes label: Int, enabled: Boolean = true, onClick: () -> Unit) {
+private fun PictureButton(
+    icon: ImageVector,
+    @StringRes label: Int,
+    enabled: Boolean = true,
+    tint: Color = Color.White,
+    onClick: () -> Unit,
+) {
     FilledIconButton(
         onClick,
         enabled = enabled,
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = Color.Black.copy(alpha = 0.5f),
-            contentColor = Color.White,
+            contentColor = tint,
             disabledContainerColor = Color.Black.copy(alpha = 0.3f),
             disabledContentColor = Color.White.copy(alpha = 0.4f),
         ),
     ) {
         Icon(icon, stringResource(label))
+    }
+}
+
+/** The length of the running recording, with a red dot. */
+@Composable
+private fun RecordingTime(startedAt: Long, modifier: Modifier) {
+    var seconds by remember(startedAt) { mutableStateOf(0L) }
+    LaunchedEffect(startedAt) {
+        while (true) {
+            seconds = (SystemClock.elapsedRealtime() - startedAt) / 1000
+            delay(500)
+        }
+    }
+    Row(
+        modifier.background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(Icons.Default.FiberManualRecord, null, Modifier.size(12.dp), tint = Color.Red)
+        Text("%d:%02d".format(seconds / 60, seconds % 60), color = Color.White, style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -343,6 +403,7 @@ fun EditScreen(camera: Camera?, onSave: (Camera) -> Unit, onDelete: (Camera) -> 
                 Field(user, { user = it }, R.string.user, KeyboardType.Ascii)
                 SecureField(password, R.string.password)
             }
+            if (camera != null) DevicePanel(camera)
             if (camera != null) TextButton({ asksDelete = true }) { Text(stringResource(R.string.delete)) }
         }
     }

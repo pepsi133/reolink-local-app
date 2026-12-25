@@ -23,9 +23,20 @@ class RecordingTimesTest {
     private var now = 1_000_000_000_000L
 
     private fun clock(from: LocalDateTime) = PlaybackClock(from) { now }
+    private fun fastClock(from: LocalDateTime) = PlaybackClock(from, speed = 4) { now }
 
     /** The camera puts its local time into a field that looks like UTC. */
     private fun LocalDateTime.asCameraClock(): Instant = toInstant(ZoneOffset.UTC)
+
+    @Test
+    fun aFastPlaybackShowsTheFramesSoonerAndHasNoSound() {
+        val clock = fastClock(at(1))
+        assertEquals(now, clock.showAt(0))
+        // Four seconds of the recording pass in one second.
+        assertEquals(now + 1_000_000_000, clock.showAt(4_000_000))
+        assertEquals(at(1).plusSeconds(4), clock.timeOf(4_000_000))
+        assertNull(clock.soundAt(4_000_000))
+    }
 
     @Test
     fun findsTheRecordingOfATimeOrTheNextOne() {

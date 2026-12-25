@@ -358,6 +358,99 @@ class BcClientTest {
     }
 
     @Test
+    fun readsTheStorageWithSizesInTwoParts() {
+        camera.on(Command.STORAGE) {
+            xml("HddInfoList") {
+                node("HddInfo") {
+                    leaf("number", 0); leaf("capacity", 116); leaf("format", 1); leaf("mount", 1)
+                    leaf("remainSize", 2); leaf("remainSizeM", 712)
+                }
+            }
+        }
+        session { client ->
+            val card = client.storage().single()
+            assertEquals(116L * 1024, card.totalMegabytes)
+            assertEquals(2L * 1024 + 712, card.freeMegabytes)
+            assertTrue(card.isFormatted && card.isMounted)
+        }
+    }
+
+    @Test
+    fun aCameraWithoutACardHasNoStorage() {
+        camera.on(Command.STORAGE) { status(200) }
+        session { client -> assertEquals(emptyList(), client.storage()) }
+    }
+
+    @Test
+    fun setsTheClockAndKeepsTheTimeZoneAndTheFormats() {
+        camera.on(Command.CLOCK_GET) {
+            xml("SystemGeneral") {
+                leaf("timeZone", -3600); leaf("osdFormat", "DMY"); leaf("year", 2026); leaf("month", 12); leaf("day", 25)
+                leaf("hour", 7); leaf("minute", 30); leaf("second", 2); leaf("timeFormat", 0); leaf("language", "English")
+            }
+        }
+        camera.on(Command.CLOCK_SET) { status(200) }
+        session { client ->
+            assertEquals(LocalDateTime.of(2026, 12, 25, 7, 30, 2), client.clock().time)
+            client.setClock(LocalDateTime.of(2027, 1, 2, 3, 4, 5))
+        }
+        val sent = camera.requests.single { it.command == Command.CLOCK_SET }.xml!!.find("SystemGeneral")!!
+        val expected = listOf("-3600", "DMY", "0", "2027", "1", "2", "3", "4", "5")
+        assertEquals(expected, listOf("timeZone", "osdFormat", "timeFormat", "year", "month", "day", "hour", "minute", "second").map(sent::string))
+        assertEquals(null, sent.string("language"))
+    }
+
+    @Test
+    fun aRefusedClockChangeIsAnError() {
+        camera.on(Command.CLOCK_GET) { xml("SystemGeneral") { leaf("timeZone", 0) } }
+        camera.on(Command.CLOCK_SET) { status(401) }
+        session { client -> assertFailsWith<BcStatusException> { client.setClock(LocalDateTime.of(2027, 1, 2, 3, 4, 5)) } }
+    }
+
+    @Test
+    fun aCoverIsOneKeyFrameAndNeedsNoStop() {
+        camera.on(Command.COVER) { request ->
+            val cover = request.xml!!.find("CoverPreview")!!
+            assertEquals("subStream", cover.string("streamType"))
+            assertEquals(LocalDateTime.of(2026, 12, 22, 1, 0), cover.time("startTime"))
+            status(200)
+            media(MediaBytes.info())
+            media(MediaBytes.video(key = true, micros = 1, data = keyFrame), encrypted = 1024)
+            status(300)
+        }
+        session { client ->
+            val records = client.cover(LocalDateTime.of(2026, 12, 22, 1, 0), StreamQuality.SUB).toList()
+            assertContentEquals(keyFrame, assertIs<MediaRecord.Video>(records.last()).data)
+            assertTrue(client.isOpen)
+        }
+        assertEquals(listOf(Command.LOGIN, Command.COVER, Command.LOGOUT), camera.commands())
+    }
+
+    @Test
+    fun aCoverOfATimeWithoutARecordingIsEmpty() {
+        camera.on(Command.COVER) { status(400) }
+        session { client -> assertEquals(emptyList(), client.cover(LocalDateTime.of(2026, 12, 22, 1, 0), StreamQuality.SUB).toList()) }
+    }
+
+    @Test
+    fun playSendsTheSpeed() {
+        camera.on(Command.PLAY_SEEK) { status(200) }
+        camera.on(Command.PLAY_START) {
+            media(MediaBytes.info())
+            status(300)
+        }
+        camera.on(Command.PLAY_STOP) { status(200) }
+        val start = LocalDateTime.of(2026, 12, 22, 1, 0)
+        val recording = Recording(0, "/mnt/sda/1.mp4", "011", StreamQuality.SUB, start, start.plusMinutes(1), 1, setOf())
+        session { client ->
+            client.play(recording, speed = 8).toList()
+            assertFailsWith<IllegalArgumentException> { client.play(recording, speed = 3).toList() }
+        }
+        val sent = camera.requests.single { it.command == Command.PLAY_START }.xml!!.find("FileInfo")!!
+        assertEquals(8, sent.int("playSpeed"))
+    }
+
+    @Test
     fun playSeeksFirstAndAcceptsTheSequenceNumberInTheHeader() {
         var sequence = 0
         camera.on(Command.PLAY_SEEK) { request ->

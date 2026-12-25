@@ -17,7 +17,10 @@ bits 1 and 2 of `ledCtrl` in the abilities tell that a camera has a white light.
 | `ShareLink.open`, `BcClient.redeem` | Reads a share link of the official app, and exchanges its code for an account on the camera |
 | `live` | Live video and audio in three qualities |
 | `recordingDays`, `recordings` | Days with recordings, and the recordings of one day |
-| `play` | Playback from any time in a recording |
+| `play` | Playback from any time in a recording, at the speed 1, 2, 4, 8 or 16 |
+| `cover` | One picture (a key frame) of the recordings at a time |
+| `storage` | The size and the free space of the SD card |
+| `clock`, `setClock` | Reads the clock of the camera, and sets it |
 | `download` | All recorded video in a time range |
 | `lens`, `moveZoom`, `moveFocus` | Reads the zoom and focus positions of a motorized lens, and moves it to a position |
 | `alarms` | What the camera detects now (motion, person, vehicle, animal, visitor), as a flow of state changes |
@@ -54,6 +57,8 @@ Two more tests run only if you set these environment variables:
   reports that only in an event, and the client listens only to the detection events.
 - Talk is tested with two models (RLC-811A, Duo 3 PoE). The owner heard test beeps from both. A camera that wants encrypted talk
   sound is not supported. The talk sound of the client is not encrypted, as in the capture that the format comes from.
+- Playback speed, cover pictures, storage and clock are tested with one model (RLC-510A). `setClock` keeps the time
+  zone of the camera. It does not read or change the daylight saving rule.
 - A recording has its reasons for the whole file. The client does not read the time of an event inside a file.
 - No camera search on the LAN (the app has one), and no playback by time (V2).
 - One playback and one download at a time in each session.

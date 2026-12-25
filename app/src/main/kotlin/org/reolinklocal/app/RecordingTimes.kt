@@ -63,7 +63,12 @@ fun List<Recording>.contentOf(range: TimeRange): RangeContent {
  * Frames before [from] are not shown, because the camera starts at a key frame near the wanted time.
  * If the frames come too late, the clock waits for them and continues from there.
  */
-class PlaybackClock(private val from: LocalDateTime, private val now: () -> Long = System::nanoTime) {
+class PlaybackClock(
+    private val from: LocalDateTime,
+    /** How many seconds of the recording pass in one second. */
+    private val speed: Int = 1,
+    private val now: () -> Long = System::nanoTime,
+) {
     /** Camera time of the frame at 0. */
     private var origin: LocalDateTime? = null
 
@@ -98,18 +103,19 @@ class PlaybackClock(private val from: LocalDateTime, private val now: () -> Long
         if (timeOf(micros) < from) return null
         val current = now()
         val known = base
-        val due = if (known == null) current else known + micros * 1000
+        val due = if (known == null) current else known + micros * 1000 / speed
         if (known != null && due >= current - MAX_LATE) return due
         // The first frame, or a late one. A short wait collects some frames, so that the next ones are in time.
         val start = if (known == null) current else current + REFILL
-        base = start - micros * 1000
+        base = start - micros * 1000 / speed
         return start
     }
 
     /** When to play the sound of this time, or null if no picture is shown yet. The sound follows the picture. */
     @Synchronized
     fun soundAt(micros: Long): Long? {
-        if (timeOf(micros) < from) return null
+        // A fast playback has no sound.
+        if (speed != 1 || timeOf(micros) < from) return null
         return base?.let { it + micros * 1000 }
     }
 

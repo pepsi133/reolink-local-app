@@ -53,6 +53,10 @@ class Playback(private val connection: CameraConnection) {
     var ratio by mutableFloatStateOf(16f / 9)
         private set
 
+    /** How many seconds of the recording pass in one second. One of [BcClient.PLAY_SPEEDS]. Only 1 has sound. */
+    var speed by mutableStateOf(1)
+        private set
+
     /** The sound of the recording, on the phone. */
     var hasSound by mutableStateOf(false)
 
@@ -76,6 +80,12 @@ class Playback(private val connection: CameraConnection) {
         // The two qualities have different files, with slightly different times.
         if (newQuality != quality) recordings = null
         quality = newQuality
+        it
+    }
+
+    /** The playback continues from the same time with the new speed. */
+    fun select(newSpeed: Int) = change {
+        speed = newSpeed
         it
     }
 
@@ -234,7 +244,8 @@ class Playback(private val connection: CameraConnection) {
     ) {
         state = VideoState.Note(R.string.starting)
         moveTo(from, serial)
-        val clock = PlaybackClock(from)
+        val speed = speed
+        val clock = PlaybackClock(from, speed)
         val decoder = output.newDecoder(clock::showAt) { micros ->
             if (state !is VideoState.Showing) {
                 onShown()
@@ -242,14 +253,16 @@ class Playback(private val connection: CameraConnection) {
             }
             moveTo(clock.timeOf(micros), serial)
         }
-        val audio = AudioOutput(isOn = { hasSound }, clock::soundAt)
+        val audio = AudioOutput(isOn = { hasSound && speed == 1 }, clock::soundAt)
         // The camera starts at the nearest key frame. Ask for an earlier time, so that this frame is not too late.
         // Close to the end it sends no key frame at all.
         val lead = if (quality == StreamQuality.MAIN) 1L else 2L
         val wanted = minOf(from.minusSeconds(lead), recording.end.minusSeconds(MIN_REST))
         try {
             var started = false
-            client.play(recording, maxOf(wanted, recording.start)).toMp4Samples().collect { event ->
+            // A fast playback can send only the key frames, some seconds apart. That is not a gap in the recording.
+            val maxStep = if (speed == 1) NORMAL_STEP else FAST_STEP
+            client.play(recording, maxOf(wanted, recording.start), speed).toMp4Samples(maxStep).collect { event ->
                 when (event) {
                     is Mp4Event.Header -> {
                         // A second header means that the video format changed.
@@ -279,5 +292,8 @@ class Playback(private val connection: CameraConnection) {
 
         /** One key frame interval, and some reserve. */
         const val MIN_REST = 5L
+
+        const val NORMAL_STEP = 2_000_000L
+        const val FAST_STEP = 30_000_000L
     }
 }

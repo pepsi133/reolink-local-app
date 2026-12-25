@@ -41,6 +41,7 @@ fun LiveVideo(
     hasSound: Boolean = false,
     zoom: ZoomState? = null,
     snapshots: Snapshots? = null,
+    recorder: LiveRecorder? = null,
 ) {
     val connection = (LocalContext.current.applicationContext as LocalApp).connections.of(camera)
     var state by remember { mutableStateOf<VideoState>(VideoState.Note(R.string.connecting)) }
@@ -62,6 +63,7 @@ fun LiveVideo(
                 onRatio = { ratio = it },
                 onState = { state = it },
                 onSize = { snapshots?.size = it },
+                recorder,
             )
         }
     }
@@ -80,6 +82,7 @@ private suspend fun playLive(
     onState: (VideoState) -> Unit,
     /** The size of the video that is visible, or null when no frame is visible. */
     onSize: (IntSize?) -> Unit,
+    recorder: LiveRecorder?,
 ) = withContext(Dispatchers.Default) {
     val retry = RetryDelay()
     while (true) {
@@ -115,6 +118,7 @@ private suspend fun playLive(
                     }
                     connection.use { client ->
                         client.live(quality).toMp4Samples().collect {
+                            recorder?.feed(it)
                             // The sound does not wait in the queue of the video.
                             when (it) {
                                 is Mp4Event.Audio -> audio.feed(it)
@@ -129,6 +133,7 @@ private suspend fun playLive(
                     decoding.cancel()
                 }
             } finally {
+                recorder?.end()
                 audio.release()
                 decoder.release()
             }

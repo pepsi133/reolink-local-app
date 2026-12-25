@@ -1,6 +1,18 @@
 package org.reolinklocal.app
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import org.reolinklocal.bc.BcClient
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.size
@@ -61,6 +73,10 @@ fun PlaybackScreen(camera: Camera, onBack: () -> Unit) {
     val app = LocalContext.current.applicationContext as LocalApp
     val connection = app.connections.of(camera)
     val playback = remember(connection) { Playback(connection) }
+    val context = LocalContext.current
+    val thumbnails = remember(camera) { Thumbnails(context.applicationContext, app.connections.separate(camera)) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(thumbnails) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { thumbnails.run() } }
     var dragTime by remember { mutableStateOf<LocalDateTime?>(null) }
     /** Not null while the user selects a range for a download. */
     var range by remember(playback.day) { mutableStateOf<TimeRange?>(null) }
@@ -117,7 +133,7 @@ fun PlaybackScreen(camera: Camera, onBack: () -> Unit) {
                     } ?: run {
                         TriggerFilter(present, active, onChange = { filter = it })
                         val shown = remember(recordings, active) { recordings.filter { it.matches(active) } }
-                        Recordings(shown, playback.position, onSelect = { playback.seek(it.start) })
+                        Recordings(shown, playback.position, thumbnails, onSelect = { playback.seek(it.start) })
                     }
                 }
             },
@@ -189,13 +205,25 @@ private fun Controls(playback: Playback, time: LocalDateTime?, onDownload: () ->
             onClick = { playback.hasSound = !playback.hasSound },
             label = { Text(stringResource(R.string.sound)) },
         )
+        // One tap selects the next speed. Only the normal speed has sound.
+        val speeds = BcClient.PLAY_SPEEDS
+        FilterChip(
+            playback.speed != 1,
+            onClick = { playback.select(speeds[(speeds.indexOf(playback.speed) + 1) % speeds.size]) },
+            label = { Text(stringResource(R.string.speed, playback.speed)) },
+        )
         Spacer(Modifier.weight(1f))
         TextButton(onDownload, enabled = isReady) { Text(stringResource(R.string.download)) }
     }
 }
 
 @Composable
-private fun Recordings(recordings: List<Recording>, position: LocalDateTime?, onSelect: (Recording) -> Unit) {
+private fun Recordings(
+    recordings: List<Recording>,
+    position: LocalDateTime?,
+    thumbnails: Thumbnails,
+    onSelect: (Recording) -> Unit,
+) {
     val current = position?.let { recordings.indexFrom(it) }?.let { recordings[it] }?.takeIf { it.start <= position }
     val listState = rememberLazyListState()
     LaunchedEffect(current?.id) {
@@ -205,6 +233,16 @@ private fun Recordings(recordings: List<Recording>, position: LocalDateTime?, on
         items(recordings.asReversed(), key = { it.id }) { recording ->
             val length = Duration.between(recording.start, recording.end).seconds
             ListItem(
+                leadingContent = {
+                    val picture = thumbnails[recording.start]
+                    LaunchedEffect(recording.start, picture == null) { if (picture == null) thumbnails.want(recording.start) }
+                    val frame = Modifier.width(96.dp).aspectRatio(16f / 9).clip(RoundedCornerShape(4.dp))
+                    if (picture == null) {
+                        Box(frame.background(MaterialTheme.colorScheme.surfaceVariant))
+                    } else {
+                        Image(picture, null, frame, contentScale = ContentScale.Crop)
+                    }
+                },
                 supportingContent = {
                     val known = triggersOf(recording.triggers)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

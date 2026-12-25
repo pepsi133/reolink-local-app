@@ -174,10 +174,14 @@ public class BcClient private constructor(
      * The camera sends the first seconds at once and then about in real time, so the player must use the timestamps.
      * The flow ends shortly after the last record.
      *
+     * With a [speed] above 1, the timestamps still count the time of the recording, and the camera sends that many
+     * seconds of it in one second. It can then send only the key frames, and no sound.
+     *
      * The camera renames its newest recording while it grows. If this function fails with status 400, read the
      * list again.
      */
-    public fun play(recording: Recording, from: LocalDateTime = recording.start): Flow<MediaRecord> = flow {
+    public fun play(recording: Recording, from: LocalDateTime = recording.start, speed: Int = 1): Flow<MediaRecord> = flow {
+        require(speed in PLAY_SPEEDS) { "The speed must be one of $PLAY_SPEEDS" }
         playbackLock.withLock {
             val sequence = seekSequence.incrementAndGet()
             val seek = XmlWriter.body("ReplaySeek") {
@@ -192,15 +196,17 @@ public class BcClient private constructor(
                     leaf("channelId", recording.channel)
                     leaf("Id", recording.id)
                     leaf("supportSub", recording.quality.supportSub)
-                    leaf("playSpeed", 1)
+                    leaf("playSpeed", speed)
                     leaf("streamType", recording.quality.wireName)
                 }
             }
             val remaining = Duration.between(from, recording.end)
+            // With key frames only, the last timestamp is up to one more key frame interval before the end.
+            val tolerance = if (speed == 1) END_TOLERANCE else FAST_END_TOLERANCE
             var firstMicros: Long? = null
             var lastMicros = 0L
             stream(Command.PLAY_START, start, mayEnd = {
-                firstMicros != null && lastMicros - firstMicros!! >= remaining.minus(END_TOLERANCE).toMillis() * 1000
+                firstMicros != null && lastMicros - firstMicros!! >= remaining.minus(tolerance).toMillis() * 1000
             }, stop = {
                 connection.request(
                     Command.PLAY_STOP,
@@ -255,6 +261,81 @@ public class BcClient private constructor(
                 },
             ) { emit(DownloadEvent.Media(it)) }
         }
+    }
+
+    /**
+     * One picture of the recordings, from the first key frame at or after [time]. The flow gives a
+     * [MediaRecord.StreamInfo] and one [MediaRecord.Video], and then it ends. It is empty if the camera has no
+     * recording there. This does not disturb a playback, but its answer waits behind the video of one.
+     */
+    public fun cover(time: LocalDateTime, quality: StreamQuality, channel: Int = 0): Flow<MediaRecord> = flow {
+        val body = XmlWriter.body("CoverPreview") {
+            leaf("channelId", channel)
+            leaf("desc", 0)
+            leaf("streamType", quality.wireName)
+            time("startTime", time)
+            time("endTime", time.plusSeconds(COVER_SECONDS))
+            node("frameList") { leaf("frameNo", 1) }
+        }
+        try {
+            stream(Command.COVER, body, stop = {}) { emit(it) }
+        } catch (e: BcStatusException) {
+            if (e.status !in STATUS_NO_FILES) throw e
+        }
+    }
+
+    /** The SD cards and disks of the camera. An empty list means that it has none. This only reads. */
+    public suspend fun storage(): List<Storage> {
+        val reply = connection.request(Command.STORAGE).requireOk()
+        if (reply.payload.isEmpty()) return emptyList()
+        return reply.xml().find("HddInfoList")?.children("HddInfo").orEmpty().map {
+            // The camera splits a size in gigabytes and megabytes. Older ones send only the gigabytes.
+            fun megabytes(whole: String, rest: String) = (it.long(whole) ?: 0) * 1024 + (it.long(rest) ?: 0)
+            Storage(
+                number = it.int("number") ?: 0,
+                totalMegabytes = megabytes("capacity", "capacityM"),
+                freeMegabytes = megabytes("remainSize", "remainSizeM"),
+                isFormatted = it.int("format") == 1,
+                isMounted = it.int("mount") == 1,
+            )
+        }
+    }
+
+    /** The clock of the camera. This only reads. */
+    public suspend fun clock(): CameraClock {
+        val general = connection.request(Command.CLOCK_GET).requireOk().xml().find("SystemGeneral")
+        return CameraClock(general?.clockTime() ?: throw BcProtocolException("The camera sent no time"), LocalDateTime.now())
+    }
+
+    /**
+     * Sets the clock of the camera to [time], in the local time of the camera. This changes a setting of the camera.
+     * The time zone and the date format of the camera stay as they are.
+     *
+     * @throws BcStatusException if the account is not allowed to change settings
+     */
+    public suspend fun setClock(time: LocalDateTime) {
+        val old = connection.request(Command.CLOCK_GET).requireOk().xml().find("SystemGeneral")
+            ?: throw BcProtocolException("The camera sent no time")
+        val body = XmlWriter.body("SystemGeneral") {
+            // The camera wants these three back as they are. Source of the list: reolink_aio (MIT).
+            for (name in listOf("timeZone", "osdFormat", "timeFormat")) old.string(name)?.let { leaf(name, it) }
+            leaf("year", time.year)
+            leaf("month", time.monthValue)
+            leaf("day", time.dayOfMonth)
+            leaf("hour", time.hour)
+            leaf("minute", time.minute)
+            leaf("second", time.second)
+        }
+        connection.request(Command.CLOCK_SET, body).requireOk()
+    }
+
+    private fun XmlNode.clockTime(): LocalDateTime? = try {
+        LocalDateTime.of(
+            int("year") ?: return null, int("month") ?: return null, int("day") ?: return null,
+            int("hour") ?: return null, int("minute") ?: return null, int("second") ?: return null,
+        )
+    } catch (_: java.time.DateTimeException) {
+        null
     }
 
     /**
@@ -455,6 +536,12 @@ public class BcClient private constructor(
 
         private const val MAX_PAGES = 500
 
+        /** The speeds of [play]. Source: the protocol notes of nvrview. */
+        public val PLAY_SPEEDS: List<Int> = listOf(1, 2, 4, 8, 16)
+
+        /** The camera looks for a picture in a range of this length. */
+        private const val COVER_SECONDS = 10L
+
         /** Bits 1 and 2 of `ledCtrl`. Source of the meaning: reolink_aio (MIT). */
         private const val WHITE_LIGHT_BITS = 0b110
 
@@ -463,6 +550,7 @@ public class BcClient private constructor(
 
         /** A playback starts at a key frame, so it can be shorter than the recording by one key frame interval. */
         private val END_TOLERANCE: Duration = Duration.ofSeconds(5)
+        private val FAST_END_TOLERANCE: Duration = Duration.ofSeconds(12)
         private const val LOGOUT_TIMEOUT = 1_000L
         private const val CLEAN_UP_TIMEOUT = 2_000L
 

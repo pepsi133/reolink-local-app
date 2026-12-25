@@ -72,6 +72,16 @@ Status on 2026-12-23. Read this file first in a new session, then `docs/requirem
    function since 2026-12-23. Bytes 8 to 11 of a talk record are `00 01 02 00` (source: the protocol notes of
    nvrview). The owner heard test beeps (500 Hz) from a Duo 3 PoE and from the RLC-811A on 2026-12-24,
    and saw the white light of both cameras go on. Open: speech through the phone microphone, the sound quality and the delay.
+   Storage, clock, cover pictures and playback speed, measured on an RLC-510A (2026-12-25): command 102 (no body)
+   gives `HddInfoList` with `capacity` in gigabytes, `remainSize` in gigabytes plus `remainSizeM` in megabytes,
+   `format` and `mount`. Command 104 (no body) gives `SystemGeneral` with `timeZone`, `osdFormat`, `timeFormat`
+   and the local time in `year` to `second`. Command 105 with `timeZone`, `osdFormat` and `timeFormat` as read, and
+   a new time, sets the clock (status 200). Command 298
+   (`CoverPreview` with `channelId`, `desc` 0, `streamType`, a time range and `frameList/frameNo` 1) gives an empty
+   status 200, one stream info record, one key frame, and then status 300. The key frame had the size of the sub
+   stream also for `mainStream`. `playSpeed` 4 in command 5 sent all frames and the sound of a sub stream file, and
+   only key frames without sound of a main stream file. `playSpeed` 16 sent only key frames of both. The timestamps
+   count the time of the recording. Sources of the request formats: reolink_aio (MIT) and the protocol notes of nvrview.
 7. The research report on BC encryption and login is confirmed by the binary.
 
 ## Recommended technical direction

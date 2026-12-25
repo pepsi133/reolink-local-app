@@ -59,6 +59,21 @@ public class LensRange(public val min: Int, public val max: Int, public val posi
 /** A part is null if the camera does not report it. */
 public class LensState(public val zoom: LensRange?, public val focus: LensRange?)
 
+/**
+ * One SD card or disk of the camera. The sizes are in megabytes, as the camera reports them.
+ * A card that is not [isFormatted] or not [isMounted] records nothing.
+ */
+public class Storage(
+    public val number: Int,
+    public val totalMegabytes: Long,
+    public val freeMegabytes: Long,
+    public val isFormatted: Boolean,
+    public val isMounted: Boolean,
+)
+
+/** The clock of the camera in its own local time, and [readAt], the time of this computer at the moment of the answer. */
+public class CameraClock(public val time: LocalDateTime, public val readAt: LocalDateTime)
+
 /** A white light that the client can switch. The camera switches it off by itself [secondsOn] after a switch-on. */
 public class Spotlight(public val secondsOn: Int)
 

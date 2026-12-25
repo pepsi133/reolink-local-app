@@ -45,18 +45,19 @@ public class AudioFormat(
  * Turns the records of a download or a playback into samples for an MP4 writer.
  *
  * - The file starts with the first key frame, at time 0.
- * - Time without recordings is cut out, so the file has no frozen picture.
+ * - Time without recordings is cut out, so the file has no frozen picture. A step between two frames that is longer
+ *   than [maxStepMicros] counts as such a time. A fast playback that sends only key frames needs a larger value.
  * - The camera sends no audio timestamps. The audio time is the number of AAC frames, and it is set to the
  *   video time again after each gap or audio loss.
  * - ADPCM audio is dropped, because an MP4 file cannot hold it.
  */
-public fun Flow<MediaRecord>.toMp4Samples(): Flow<Mp4Event> = flow {
-    val builder = Mp4SampleBuilder()
+public fun Flow<MediaRecord>.toMp4Samples(maxStepMicros: Long = 2_000_000): Flow<Mp4Event> = flow {
+    val builder = Mp4SampleBuilder(maxStepMicros)
     collect { record -> builder.add(record).forEach { emit(it) } }
     builder.finish().forEach { emit(it) }
 }
 
-internal class Mp4SampleBuilder {
+internal class Mp4SampleBuilder(private val maxStep: Long = MAX_STEP) {
     private var info: MediaRecord.StreamInfo? = null
     private var format: VideoFormat? = null
 
@@ -91,7 +92,7 @@ internal class Mp4SampleBuilder {
         val before = mutableListOf<Mp4Event>()
         val step = frame.timestampMicros - lastTimestamp
         // A step back is a restart of the camera clock.
-        val isGap = format != null && (step < 0 || step > MAX_STEP)
+        val isGap = format != null && (step < 0 || step > maxStep)
         if (isGap) {
             needsKeyFrame = true
             audioStart = null
@@ -218,7 +219,7 @@ internal class Mp4SampleBuilder {
         private const val MIN_STEP = 1_000L
 
         /** A longer pause between two frames is a gap between recordings. */
-        private const val MAX_STEP = 2_000_000L
+        const val MAX_STEP = 2_000_000L
 
         /** The audio can be this much behind the video before its time is set again. */
         private const val MAX_AUDIO_LAG = 500_000L

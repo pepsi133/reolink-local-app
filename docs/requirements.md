@@ -29,6 +29,9 @@ Added on 2026-12-23:
    while a camera detects something. Added on 2026-12-23.
 7. Talk through the speaker of a camera, while the user holds a button. Added on 2026-12-23.
 8. Full screen, zoom with two fingers and "Save a picture" in the single view. Added on 2026-12-25.
+9. A record button in the single view that saves the live video to the phone. Added on 2026-12-25.
+10. Playback speed, small pictures of the recordings, the clock of the camera with a button to set it, and the free
+    space of the SD card. Added on 2026-12-25.
 
 ## Deferred
 
