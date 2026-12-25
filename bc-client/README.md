@@ -60,9 +60,10 @@ Two more tests run only if you set these environment variables:
   a caller must always send `stopTurn`. That model does not tell its position. Its pan drive has play: the first step
   after a change of direction is shorter, and the camera reaches a saved position exactly only from the side from
   which it came when the position was saved. From the other side it stopped about 8 % of the picture width away.
-- On the E1 Pro, after the camera made its first recording of a new day, it refused the play and the download of the
-  recordings of earlier days (status 400), which it still listed. Some hours before, the same recordings played. The
-  cause is not known.
+- On one E1 Pro, the camera refused the play and the download of the recordings of some days (status 400), which it
+  still listed. A restart of the camera ended that: each recording that the camera lists plays again. But the camera
+  no longer lists the recordings of about one week before the restart. The cause is probably a damaged recording
+  index on the SD card of that camera, not the client. That is not proven.
 - Zoom and focus are tested with one model (RLC-811A). After a zoom move, the camera focuses by itself for about 8 s.
 - The day and night mode and the status light are read from four models. The change of each is tested on an
   RLC-510A only.

@@ -102,9 +102,12 @@ Status on 2026-12-23. Read this file first in a new session, then `docs/requirem
    `name`. `setPos` saves the present position, `toPos` goes to it (also without `name`), `delPos` deletes it. Each
    answer is empty with status 200, and 190 then shows the change. The body of `setPos` and `delPos` was a guess
    that the camera accepted. The id 1 was accepted. Other ids are not tested.
-   Open on this camera: after its first recording of a new day, commands 13, 5 and 143 got status 400 for the
-   recordings of earlier days, which commands 14 and 15 still listed. A pause of 0.55 s after the seek, an open file
-   search, and another order of the days did not change that.
+   Seen on this camera on 2026-12-25: commands 13, 5 and 143 got status 400 for the recordings of earlier days,
+   which commands 14 and 15 still listed. A pause of 0.55 s after the seek, an open file search, and another order
+   of the days did not change that. A restart with command 23 (no body, answer status 200, source: reolink_aio,
+   MIT) ended it: each listed recording plays again. After the restart, the camera no longer listed the recordings
+   of the week before it, and the SD card had about 0.6 GB more free space. The probable cause is a damaged
+   recording index on the SD card. That is not proven. The client only reads recordings.
 7. The research report on BC encryption and login is confirmed by the binary.
 
 ## Recommended technical direction
